@@ -53,6 +53,8 @@ uvx --from dog-cli dog lint docs
 uvx --from dog-cli dog format --check docs
 ```
 
+VS Code can launch the web UI preview with **Run and Debug -> Preview Vowel UI**.
+
 ## Repository Layout
 
 ```text

@@ -26,7 +26,8 @@ can build without a private local package dependency.
 - Make the first screen an actual settings/control surface, not a landing page.
 - Keep the chrome quiet and operational.
 - Use visible status states for the voice pipeline.
-- Use segmented controls for modes.
+- Use top-level tabs for App, History, and Model settings.
+- Use segmented controls for compact option groups such as modes.
 - Use switches for binary settings such as local history.
 - Use compact rows for permissions and setup state.
 - Avoid stacked cards and decorative gradients.
@@ -34,7 +35,10 @@ can build without a private local package dependency.
 
 ## Primary Surfaces
 
-- Settings window: API key, hotkeys, mode, target language, and local history.
+- Settings window: App, History, and Model tabs.
+- App tab: version, hotkeys, mode, target language, recording, insertion, and permissions.
+- History tab: local history setting, storage status, and clear-history affordance.
+- Model tab: provider and API key.
 - Onboarding checklist: key, microphone permission, accessibility permission,
   hotkey, test dictation.
 - Recording overlay: tiny status bubble with state and elapsed time.

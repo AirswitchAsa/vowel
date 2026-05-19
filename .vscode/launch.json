@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Preview Vowel UI",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:1420/",
+      "webRoot": "${workspaceFolder}/src",
+      "preLaunchTask": "vowel: dev server"
+    }
+  ]
+}

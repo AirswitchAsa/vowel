@@ -4,6 +4,8 @@
     Check,
     Clipboard,
     Command,
+    History,
+    KeyRound,
     Languages,
     Mic,
     Play,
@@ -14,6 +16,8 @@
     Zap,
   } from "@lucide/svelte";
   import type { AppSettings, BootstrapState, PipelineStatus, TargetLanguage } from "$lib/types";
+
+  type SettingsTab = "app" | "history" | "model";
 
   const targetLanguages: TargetLanguage[] = [
     "English",
@@ -39,6 +43,7 @@
 
   let settings = $state<AppSettings>(fallbackSettings);
   let status = $state<PipelineStatus>("idle");
+  let activeTab = $state<SettingsTab>("app");
   let loading = $state(true);
   let saving = $state(false);
   let error = $state("");
@@ -49,10 +54,10 @@
       ? "Ready"
       : status === "recording"
         ? "Recording"
-            : status === "transcribing"
-              ? "Transcribing"
-              : status === "transforming"
-                ? "Transforming"
+        : status === "transcribing"
+          ? "Transcribing"
+          : status === "transforming"
+            ? "Transforming"
             : status === "pasting"
               ? "Pasting"
               : "Needs attention",
@@ -177,214 +182,311 @@
         <p class="vk-error">{error}</p>
       {/if}
 
-      <section class="vk-section" aria-labelledby="mode-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">01 / mode</span>
-          <h2 id="mode-heading" class="vk-section__title">Voice loop</h2>
-        </div>
-        <div class="vk-section__body">
-          <div class="vk-row">
-            <div class="vk-row__label">Default mode</div>
-            <div class="vk-row__control">
-              <div class="ds-segmented" role="tablist" aria-label="Default mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={settings.defaultMode === "dictate"}
-                  onclick={() => (settings.defaultMode = "dictate")}
-                >
-                  <Type size={13} />
-                  Dictate
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={settings.defaultMode === "translate"}
-                  onclick={() => (settings.defaultMode = "translate")}
-                >
-                  <Languages size={13} />
-                  Translate
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={settings.defaultMode === "command"}
-                  onclick={() => (settings.defaultMode = "command")}
-                >
-                  <Command size={13} />
-                  Command
-                </button>
+      <div class="vk-tabs" role="tablist" aria-label="Settings sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "app"}
+          aria-controls="app-panel"
+          onclick={() => (activeTab = "app")}
+        >
+          <Settings size={14} />
+          App
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "history"}
+          aria-controls="history-panel"
+          onclick={() => (activeTab = "history")}
+        >
+          <History size={14} />
+          History
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "model"}
+          aria-controls="model-panel"
+          onclick={() => (activeTab = "model")}
+        >
+          <KeyRound size={14} />
+          Model
+        </button>
+      </div>
+
+      {#if activeTab === "app"}
+        <div id="app-panel" role="tabpanel" aria-label="App settings">
+          <section class="vk-section" aria-labelledby="app-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">01 / app</span>
+              <h2 id="app-heading" class="vk-section__title">General</h2>
+            </div>
+            <div class="vk-section__body">
+              <div class="vk-row">
+                <div class="vk-row__label">Version</div>
+                <div class="vk-row__control">
+                  <span class="vk-value">0.1.0</span>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Default mode</div>
+                <div class="vk-row__control">
+                  <div class="ds-segmented" role="tablist" aria-label="Default mode">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.defaultMode === "dictate"}
+                      onclick={() => (settings.defaultMode = "dictate")}
+                    >
+                      <Type size={13} />
+                      Dictate
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.defaultMode === "translate"}
+                      onclick={() => (settings.defaultMode = "translate")}
+                    >
+                      <Languages size={13} />
+                      Translate
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.defaultMode === "command"}
+                      onclick={() => (settings.defaultMode = "command")}
+                    >
+                      <Command size={13} />
+                      Command
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Translate target</div>
+                <label class="vk-row__control ds-field">
+                  <Languages size={14} />
+                  <select class="vk-select" bind:value={settings.targetLanguage} aria-label="Translate target language">
+                    {#each targetLanguages as language}
+                      <option value={language}>{language}</option>
+                    {/each}
+                  </select>
+                </label>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Recording</div>
+                <div class="vk-row__control">
+                  <div class="ds-segmented" role="tablist" aria-label="Recording behavior">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.recordingBehavior === "holdToTalk"}
+                      onclick={() => (settings.recordingBehavior = "holdToTalk")}
+                    >
+                      Hold
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.recordingBehavior === "toggle"}
+                      onclick={() => (settings.recordingBehavior = "toggle")}
+                    >
+                      Toggle
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="vk-row">
-            <div class="vk-row__label">Target language</div>
-            <label class="vk-row__control ds-field">
-              <Languages size={14} />
-              <select class="vk-select" bind:value={settings.targetLanguage} aria-label="Translate target language">
-                {#each targetLanguages as language}
-                  <option value={language}>{language}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-
-          <div class="vk-row">
-            <div class="vk-row__label">Recording</div>
-            <div class="vk-row__control">
-              <div class="ds-segmented" role="tablist" aria-label="Recording behavior">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={settings.recordingBehavior === "holdToTalk"}
-                  onclick={() => (settings.recordingBehavior = "holdToTalk")}
-                >
-                  Hold
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={settings.recordingBehavior === "toggle"}
-                  onclick={() => (settings.recordingBehavior = "toggle")}
-                >
-                  Toggle
-                </button>
+          <section class="vk-section" aria-labelledby="shortcuts-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">02 / shortcuts</span>
+              <h2 id="shortcuts-heading" class="vk-section__title">Triggers</h2>
+            </div>
+            <div class="vk-section__body">
+              <div class="vk-row">
+                <div class="vk-row__label">Dictate / Translate</div>
+                <label class="vk-row__control ds-field">
+                  <input class="ds-input" bind:value={settings.hotkeyLabel} />
+                </label>
+              </div>
+              <div class="vk-row">
+                <div class="vk-row__label">Command</div>
+                <label class="vk-row__control ds-field">
+                  <input class="ds-input" bind:value={settings.commandHotkeyLabel} />
+                </label>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section class="vk-section" aria-labelledby="shortcuts-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">02 / shortcuts</span>
-          <h2 id="shortcuts-heading" class="vk-section__title">Triggers</h2>
-        </div>
-        <div class="vk-section__body">
-          <div class="vk-row">
-            <div class="vk-row__label">Dictate / Translate</div>
-            <label class="vk-row__control ds-field">
-              <input class="ds-input" bind:value={settings.hotkeyLabel} />
-            </label>
-          </div>
-          <div class="vk-row">
-            <div class="vk-row__label">Command</div>
-            <label class="vk-row__control ds-field">
-              <input class="ds-input" bind:value={settings.commandHotkeyLabel} />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section class="vk-section" aria-labelledby="provider-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">03 / provider</span>
-          <h2 id="provider-heading" class="vk-section__title">OpenAI</h2>
-        </div>
-        <div class="vk-section__body">
-          <div class="vk-row">
-            <div class="vk-row__label">API key</div>
-            <div class="vk-row__control">
-              <label class="ds-field ds-field--pill">
-                <input class="ds-input" type="password" value="" placeholder="Stored in macOS Keychain" />
-              </label>
-              <div class="vk-row__hint">Vowel chooses low-cost provider defaults internally for v0.1.</div>
+          <section class="vk-section" aria-labelledby="insertion-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">03 / insertion</span>
+              <h2 id="insertion-heading" class="vk-section__title">Output</h2>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="vk-section" aria-labelledby="output-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">04 / output</span>
-          <h2 id="output-heading" class="vk-section__title">Insertion</h2>
-        </div>
-        <div class="vk-section__body">
-          <div class="vk-row">
-            <div class="vk-row__label">Paste</div>
-            <div class="vk-row__control">
-              <div class="vk-row__hint">
-                Vowel inserts through temporary clipboard paste, then restores the previous clipboard contents.
+            <div class="vk-section__body">
+              <div class="vk-row">
+                <div class="vk-row__label">Paste</div>
+                <div class="vk-row__control">
+                  <span class="vk-value">Clipboard restored</span>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="vk-row">
-            <div class="vk-row__label">Local history</div>
-            <div class="vk-row__control ds-toggle-row">
-              <span class="ds-body">{settings.history === "enabled" ? "On" : "Off"}</span>
-              <button
-                class="ds-toggle"
-                role="switch"
-                aria-label="History"
-                aria-checked={settings.history === "enabled"}
-                type="button"
-                onclick={() => (settings.history = settings.history === "enabled" ? "disabled" : "enabled")}
-              >
-                <span class="ds-toggle__thumb"></span>
-              </button>
+          <section class="vk-section" aria-labelledby="setup-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">04 / setup</span>
+              <h2 id="setup-heading" class="vk-section__title">Permissions</h2>
             </div>
-          </div>
-        </div>
-      </section>
+            <div class="vk-section__body">
+              <div class="vk-permission-list">
+                <div class="vk-permission">
+                  <span class="vk-permission__icon"><Mic size={16} /></span>
+                  <div>
+                    <div class="vk-permission__label">Microphone</div>
+                    <div class="vk-permission__hint">Required for recording.</div>
+                  </div>
+                  <span class="ds-tag">Pending</span>
+                </div>
+                <div class="vk-permission">
+                  <span class="vk-permission__icon"><Clipboard size={16} /></span>
+                  <div>
+                    <div class="vk-permission__label">Accessibility</div>
+                    <div class="vk-permission__hint">Required for paste and selected-text command workflows.</div>
+                  </div>
+                  <span class="ds-tag">Pending</span>
+                </div>
+                <div class="vk-permission">
+                  <span class="vk-permission__icon"><Check size={16} /></span>
+                  <div>
+                    <div class="vk-permission__label">Hotkey</div>
+                    <div class="vk-permission__hint">Default: {settings.hotkeyLabel}</div>
+                  </div>
+                  <span class="ds-tag ds-tag--system">Set</span>
+                </div>
+              </div>
+            </div>
+          </section>
 
-      <section class="vk-section" aria-labelledby="setup-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">05 / setup</span>
-          <h2 id="setup-heading" class="vk-section__title">Permissions</h2>
+          <section class="vk-section" aria-labelledby="overlay-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">05 / state</span>
+              <h2 id="overlay-heading" class="vk-section__title">Overlay</h2>
+            </div>
+            <div class="vk-section__body">
+              <div class="vk-overlay-preview">
+                <div class="vk-overlay-bubble">
+                  <span class="vk-status" data-status={status}>
+                    <span class="vk-status__dot" aria-hidden="true"></span>
+                  </span>
+                  <span class="ds-spec ds-spec--ink">{statusLabel}</span>
+                </div>
+                <div class="vk-actions">
+                  <button class="ds-btn ds-btn--sm" onclick={toggleTestRecording}>
+                    {status === "recording" ? "Stop" : "Test"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-        <div class="vk-section__body">
-          <div class="vk-permission-list">
-            <div class="vk-permission">
-              <span class="vk-permission__icon"><Mic size={16} /></span>
-              <div>
-                <div class="vk-permission__label">Microphone</div>
-                <div class="vk-permission__hint">Required for recording.</div>
-              </div>
-              <span class="ds-tag">Pending</span>
+      {:else if activeTab === "history"}
+        <div id="history-panel" role="tabpanel" aria-label="History settings">
+          <section class="vk-section" aria-labelledby="history-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">01 / history</span>
+              <h2 id="history-heading" class="vk-section__title">Local</h2>
             </div>
-            <div class="vk-permission">
-              <span class="vk-permission__icon"><Clipboard size={16} /></span>
-              <div>
-                <div class="vk-permission__label">Accessibility</div>
-                <div class="vk-permission__hint">Required for paste and selected-text command workflows.</div>
+            <div class="vk-section__body">
+              <div class="vk-row">
+                <div class="vk-row__label">History</div>
+                <div class="vk-row__control ds-toggle-row">
+                  <span class="ds-body">{settings.history === "enabled" ? "On" : "Off"}</span>
+                  <button
+                    class="ds-toggle"
+                    role="switch"
+                    aria-label="History"
+                    aria-checked={settings.history === "enabled"}
+                    type="button"
+                    onclick={() => (settings.history = settings.history === "enabled" ? "disabled" : "enabled")}
+                  >
+                    <span class="ds-toggle__thumb"></span>
+                  </button>
+                </div>
               </div>
-              <span class="ds-tag">Pending</span>
-            </div>
-            <div class="vk-permission">
-              <span class="vk-permission__icon"><Check size={16} /></span>
-              <div>
-                <div class="vk-permission__label">Hotkey</div>
-                <div class="vk-permission__hint">Default: {settings.hotkeyLabel}</div>
-              </div>
-              <span class="ds-tag ds-tag--system">Set</span>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      <section class="vk-section" aria-labelledby="overlay-heading">
-        <div class="vk-section__head">
-          <span class="ds-spec">06 / state</span>
-          <h2 id="overlay-heading" class="vk-section__title">Overlay</h2>
-        </div>
-        <div class="vk-section__body">
-          <div class="vk-overlay-preview">
-            <div class="vk-overlay-bubble">
-              <span class="vk-status" data-status={status}>
-                <span class="vk-status__dot" aria-hidden="true"></span>
-              </span>
-              <span class="ds-spec ds-spec--ink">{statusLabel}</span>
+              <div class="vk-row">
+                <div class="vk-row__label">Storage</div>
+                <div class="vk-row__control">
+                  <span class="vk-value">Local only</span>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Entries</div>
+                <div class="vk-row__control">
+                  <div class="vk-empty-state">
+                    <span class="ds-spec">No history yet</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vk-actions">
+                <button class="ds-btn ds-btn--sm" type="button" disabled>Clear history</button>
+              </div>
             </div>
-            <div class="vk-actions">
-              <button class="ds-btn ds-btn--sm" onclick={toggleTestRecording}>
-                {status === "recording" ? "Stop" : "Test"}
-              </button>
-            </div>
-          </div>
+          </section>
         </div>
-      </section>
+      {:else}
+        <div id="model-panel" role="tabpanel" aria-label="Model settings">
+          <section class="vk-section" aria-labelledby="model-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">01 / model</span>
+              <h2 id="model-heading" class="vk-section__title">Provider</h2>
+            </div>
+            <div class="vk-section__body">
+              <div class="vk-row">
+                <div class="vk-row__label">Provider</div>
+                <div class="vk-row__control">
+                  <div class="ds-segmented" role="tablist" aria-label="Provider">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={settings.providerId === "openai"}
+                      onclick={() => (settings.providerId = "openai")}
+                    >
+                      OpenAI
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">API key</div>
+                <div class="vk-row__control">
+                  <label class="ds-field ds-field--pill">
+                    <input class="ds-input" type="password" value="" placeholder="Stored in macOS Keychain" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Model routing</div>
+                <div class="vk-row__control">
+                  <span class="vk-value">Automatic</span>
+                  <div class="vk-row__hint">Vowel chooses low-cost defaults internally for v0.1.</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      {/if}
     </div>
   </section>
 </main>
