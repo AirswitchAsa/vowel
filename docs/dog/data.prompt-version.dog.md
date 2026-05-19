@@ -7,7 +7,7 @@ A stable identifier for a built-in prompt template in `#PromptLibrary`.
 ## Fields
 
 - `id`: prompt identifier such as `dictation.v1` or `translation.v1`.
-- `mode`: Vokal mode served by the prompt.
+- `mode`: Vowel mode served by the prompt.
 - `instructions`: built-in model instructions.
 
 ## Notes

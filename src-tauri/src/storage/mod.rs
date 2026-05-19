@@ -1,10 +1,23 @@
 use serde::{Deserialize, Serialize};
 
+use crate::settings::AppMode;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretRef {
     pub provider_id: String,
     pub account: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub id: String,
+    pub created_at: String,
+    pub mode: AppMode,
+    pub final_text: String,
+    pub target_language: Option<String>,
+    pub status: String,
 }
 
 pub trait SecretStore {

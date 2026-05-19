@@ -12,8 +12,10 @@ Coordinates the voice input flow without knowing provider-specific or macOS-spec
 
 - Runs `!HoldToTalkDictation`.
 - Runs `!TranslateSpeech`.
+- Runs `!CommandSelectedText`.
+- Runs `!WriteLocalHistory` after completed outputs when enabled.
 - Calls `#AudioRecorder`, `#ProviderGateway`, `#PromptLibrary`, and `#OutputInserter`.
 
 ## Notes
 
-`#Pipeline` should preserve user meaning and never invent facts. It should surface actionable errors through `!HandlePipelineError`.
+`#Pipeline` should preserve user meaning, support dictation auto-organization, and never invent facts. It should surface actionable errors through `!HandlePipelineError`.

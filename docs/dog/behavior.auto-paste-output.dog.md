@@ -2,16 +2,16 @@
 
 ## Condition
 
-`#Pipeline` has final output text and output behavior in `&AppSettings` is `auto_paste`.
+`#Pipeline` has final output text from `!HoldToTalkDictation`, `!TranslateSpeech`, or `!CommandSelectedText`.
 
 ## Description
 
-`#OutputInserter` copies the final text to the clipboard and asks `#PlatformMacOS` to simulate paste into the active application.
+`#OutputInserter` asks `#PlatformMacOS` to snapshot the current clipboard, copy the final text, simulate paste into the active application, and restore the previous clipboard contents.
 
 ## Outcome
 
-The active app receives the final text. If paste fails, the result remains on the clipboard and `@User` receives an actionable error.
+The active app receives the final text and the previous clipboard is restored. If paste fails, `@User` receives an actionable error and the final text remains recoverable from local history when history is enabled.
 
 ## Notes
 
-v0.1 does not restore the previous clipboard after paste.
+Clipboard use is an implementation detail, not a user-facing output mode.

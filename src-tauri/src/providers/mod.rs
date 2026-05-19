@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct ProviderConfig {
     pub provider_id: String,
+    pub capability_id: String,
     pub model: String,
     pub api_key_ref: String,
     pub base_url: Option<String>,
@@ -33,7 +34,8 @@ pub struct TransformInput {
     pub transcript: String,
     pub mode: String,
     pub target_language: Option<String>,
-    pub context: Option<String>,
+    pub selected_text_context: Option<String>,
+    pub instruction: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,5 +53,9 @@ pub trait Transformer {
 }
 
 pub trait Translator {
+    fn provider_id(&self) -> &'static str;
+}
+
+pub trait CommandRunner {
     fn provider_id(&self) -> &'static str;
 }

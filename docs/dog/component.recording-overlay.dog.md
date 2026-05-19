@@ -11,7 +11,7 @@ Minimal visible feedback surface for recording and processing state.
 ## Events
 
 - Shows recording immediately when hotkey capture begins.
-- Shows transcribing, polishing, pasting, and error states as the request progresses.
+- Shows transcribing, transforming, pasting, and error states as the request progresses.
 
 ## Notes
 

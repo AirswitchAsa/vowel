@@ -33,3 +33,18 @@ pub struct HotkeyBinding {
     pub display: String,
     pub platform_code: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectedTextSnapshot {
+    pub text: Option<String>,
+    pub source: SelectedTextSource,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SelectedTextSource {
+    Accessibility,
+    ClipboardFallback,
+    Unavailable,
+}

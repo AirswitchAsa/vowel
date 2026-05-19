@@ -1,4 +1,4 @@
-use super::{Transcriber, Transformer, Translator};
+use super::{CommandRunner, Transcriber, Transformer, Translator};
 
 #[derive(Debug, Clone, Default)]
 pub struct OpenAITranscriber;
@@ -22,6 +22,15 @@ impl Transformer for OpenAITransformer {
 pub struct OpenAITranslator;
 
 impl Translator for OpenAITranslator {
+    fn provider_id(&self) -> &'static str {
+        "openai"
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct OpenAICommandRunner;
+
+impl CommandRunner for OpenAICommandRunner {
     fn provider_id(&self) -> &'static str {
         "openai"
     }

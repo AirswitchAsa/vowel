@@ -1,8 +1,8 @@
 [package]
-name = "vokal"
+name = "vowel"
 version = "0.1.0"
 description = "Local-first voice input for macOS."
-authors = ["Vokal contributors"]
+authors = ["Vowel contributors"]
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.78"
@@ -13,7 +13,7 @@ rust-version = "1.78"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "vokal_lib"
+name = "vowel_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

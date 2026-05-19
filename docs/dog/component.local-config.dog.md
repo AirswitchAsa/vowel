@@ -2,17 +2,19 @@
 
 ## Description
 
-Persists non-secret app settings in the app config directory.
+Persists non-secret app settings and local-only history in the app config directory.
 
 ## State
 
-`#LocalConfig` stores `&AppSettings` and may store `&SecretReference`.
+`#LocalConfig` stores `&AppSettings`, `&HistoryEntry`, and may store `&SecretReference`.
 
 ## Events
 
 - Loads defaults on first launch.
 - Saves settings changes from `#SettingsUI`.
+- Writes `!WriteLocalHistory` entries.
+- Clears history at `@User` request.
 
 ## Notes
 
-Local history is off in v0.1, so `#LocalConfig` must not persist transcripts, responses, selected text, or raw audio.
+Local history is on by default in v0.1, but it must store only final user-visible output and minimal metadata. It must not persist raw audio, raw transcripts, transient clipboard contents, selected text beyond the final output, provider request payloads, or secrets.

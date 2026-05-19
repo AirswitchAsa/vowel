@@ -2,7 +2,7 @@
 
 ## Description
 
-A macOS user who wants to press a shortcut, speak naturally, and insert polished text into the active application without creating a Vokal account.
+A macOS user who wants to press a shortcut, speak naturally, and insert polished text into the active application without creating a Vowel account.
 
 ## Notes
 

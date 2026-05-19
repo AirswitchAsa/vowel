@@ -9,7 +9,7 @@ The current observable state of a voice input request.
 - `idle`: no active request.
 - `recording`: audio capture is active.
 - `transcribing`: recorded audio is being sent to a transcriber.
-- `polishing`: transcript is being transformed into final text.
+- `transforming`: transcript, translation, or command context is being transformed into final text.
 - `pasting`: final text is being copied or pasted into the active app.
 - `error`: request failed and needs user-visible recovery.
 

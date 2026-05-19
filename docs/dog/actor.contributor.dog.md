@@ -2,7 +2,7 @@
 
 ## Description
 
-A developer or designer improving Vokal as an open-source project.
+A developer or designer improving Vowel as an open-source project.
 
 ## Notes
 

@@ -1,31 +1,34 @@
-export type AppMode = "dictate" | "translate";
+export type AppMode = "dictate" | "translate" | "command";
 export type RecordingBehavior = "holdToTalk" | "toggle";
-export type OutputBehavior = "autoPaste" | "clipboardOnly";
-export type HistorySetting = "off";
+export type HistorySetting = "enabled" | "disabled";
+export type TargetLanguage =
+  | "English"
+  | "Spanish"
+  | "French"
+  | "German"
+  | "Italian"
+  | "Portuguese"
+  | "Chinese"
+  | "Japanese"
+  | "Korean";
 export type PipelineStatus =
   | "idle"
   | "recording"
   | "transcribing"
-  | "polishing"
+  | "transforming"
   | "pasting"
   | "error";
 
 export type PermissionState = "notRequested" | "granted" | "denied" | "unknown";
 
-export interface ModelSettings {
-  transcriptionModel: string;
-  polishModel: string;
-}
-
 export interface AppSettings {
   defaultMode: AppMode;
-  targetLanguage: string;
+  targetLanguage: TargetLanguage;
   hotkeyLabel: string;
+  commandHotkeyLabel: string;
   recordingBehavior: RecordingBehavior;
-  outputBehavior: OutputBehavior;
   history: HistorySetting;
   providerId: string;
-  models: ModelSettings;
 }
 
 export interface PermissionSnapshot {

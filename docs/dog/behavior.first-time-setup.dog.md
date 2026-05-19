@@ -2,7 +2,7 @@
 
 ## Condition
 
-`@User` launches Vokal for the first time or opens setup with missing required configuration.
+`@User` launches Vowel for the first time or opens setup with missing required configuration.
 
 ## Description
 

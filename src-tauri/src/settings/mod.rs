@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum AppMode {
     Dictate,
     Translate,
+    Command,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -16,31 +17,9 @@ pub enum RecordingBehavior {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub enum OutputBehavior {
-    AutoPaste,
-    ClipboardOnly,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub enum HistorySetting {
-    Off,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelSettings {
-    pub transcription_model: String,
-    pub polish_model: String,
-}
-
-impl Default for ModelSettings {
-    fn default() -> Self {
-        Self {
-            transcription_model: "gpt-4o-mini-transcribe".to_string(),
-            polish_model: "gpt-4.1-mini".to_string(),
-        }
-    }
+    Enabled,
+    Disabled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,11 +28,10 @@ pub struct AppSettings {
     pub default_mode: AppMode,
     pub target_language: String,
     pub hotkey_label: String,
+    pub command_hotkey_label: String,
     pub recording_behavior: RecordingBehavior,
-    pub output_behavior: OutputBehavior,
     pub history: HistorySetting,
     pub provider_id: String,
-    pub models: ModelSettings,
 }
 
 impl Default for AppSettings {
@@ -62,11 +40,10 @@ impl Default for AppSettings {
             default_mode: AppMode::Dictate,
             target_language: "English".to_string(),
             hotkey_label: "fn".to_string(),
+            command_hotkey_label: "Option+fn".to_string(),
             recording_behavior: RecordingBehavior::HoldToTalk,
-            output_behavior: OutputBehavior::AutoPaste,
-            history: HistorySetting::Off,
+            history: HistorySetting::Enabled,
             provider_id: "openai".to_string(),
-            models: ModelSettings::default(),
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "vokal",
+  "name": "vowel",
   "version": "0.1.0",
   "description": "Local-first voice input for macOS.",
   "type": "module",

@@ -2,7 +2,7 @@
 
 ## Condition
 
-Any step in `!HoldToTalkDictation`, `!TranslateSpeech`, `!AutoPasteOutput`, or `!ClipboardOnlyOutput` fails.
+Any step in `!HoldToTalkDictation`, `!TranslateSpeech`, `!CommandSelectedText`, `!AutoPasteOutput`, or `!WriteLocalHistory` fails.
 
 ## Description
 

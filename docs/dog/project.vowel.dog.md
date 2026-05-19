@@ -1,8 +1,8 @@
-# Project: Vokal
+# Project: Vowel
 
 ## Description
 
-Vokal is a local-first macOS voice input app. It lets `@User` hold a hotkey, speak naturally, and insert polished text into the active app without login, subscription requirements, telemetry by default, or an app-owned backend.
+Vowel is a local-first macOS voice input app. It lets `@User` hold a hotkey, speak naturally, and insert polished, organized text into the active app without login, subscription requirements, telemetry by default, or an app-owned backend.
 
 ## Actors
 
@@ -16,8 +16,9 @@ Vokal is a local-first macOS voice input app. It lets `@User` hold a hotkey, spe
 - `!StoreAPIKey`
 - `!HoldToTalkDictation`
 - `!TranslateSpeech`
+- `!CommandSelectedText`
 - `!AutoPasteOutput`
-- `!ClipboardOnlyOutput`
+- `!WriteLocalHistory`
 - `!PreservePrivacy`
 - `!HandlePipelineError`
 
@@ -44,7 +45,8 @@ Vokal is a local-first macOS voice input app. It lets `@User` hold a hotkey, spe
 - `&Recording`
 - `&PermissionSnapshot`
 - `&PromptVersion`
+- `&HistoryEntry`
 
 ## Notes
 
-v0.1 uses Tauri 2, Rust, Svelte, OpenAI behind vendor-neutral interfaces, Apache-2.0 licensing, Dictate and Translate modes only, history off, and clipboard plus paste simulation output.
+v0.1 uses Tauri 2, Rust, Svelte, OpenAI behind vendor-neutral interfaces, Apache-2.0 licensing, Dictate, Translate, and Command modes, local history on by default, hidden model selection, and clipboard-restoring paste simulation output.

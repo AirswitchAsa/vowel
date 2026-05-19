@@ -8,7 +8,7 @@ pub enum PipelineStatus {
     Idle,
     Recording,
     Transcribing,
-    Polishing,
+    Transforming,
     Pasting,
     Error,
 }
@@ -19,13 +19,15 @@ pub struct PipelineRequest {
     pub mode: AppMode,
     pub audio_path: String,
     pub target_language: Option<String>,
-    pub clipboard_context: Option<String>,
+    pub selected_text_context: Option<String>,
+    pub spoken_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PipelineResult {
     pub final_text: String,
-    pub copied_to_clipboard: bool,
     pub pasted: bool,
+    pub clipboard_restored: bool,
+    pub history_entry_id: Option<String>,
 }
