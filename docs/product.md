@@ -25,7 +25,7 @@ that understands messy spoken intent.
 - History: local-only and on by default
 - Model selection: no user-facing model selector in v0.1
 - Provider defaults: Vowel chooses low-cost defaults internally
-- Recording: Typeless-style hold-to-talk as the default interaction
+- Recording: hold-to-talk and toggle triggers are both supported, with no behavior setting
 - Modes: Dictate, Translate, and Command
 - Translate target: common language list, English by default
 - License: Apache-2.0
@@ -103,16 +103,19 @@ than taking an unsupported external action.
 ### Milestone 1: Settings, Secrets, and History
 
 - settings persistence for non-secret values
+- immediate settings updates without a save button
 - OpenAI API key entry
 - Keychain-backed secret storage
 - local-only history storage, enabled by default
-- clear history control
+- history table and clear history control
 - permission checklist
 
 ### Milestone 2: Recording
 
 - hold-to-talk global hotkey
+- toggle recording global hotkey
 - command hotkey
+- pill shortcut recorder UI for configurable key combinations
 - microphone permission flow
 - temporary audio file capture
 - recording state updates

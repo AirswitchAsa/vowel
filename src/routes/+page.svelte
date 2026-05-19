@@ -1,23 +1,25 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import {
-    Check,
+    ArrowUp,
     Clipboard,
     Command,
+    Copy,
     History,
+    Keyboard,
     KeyRound,
     Languages,
+    LoaderCircle,
     Mic,
     Play,
     Settings,
-    ShieldCheck,
     Square,
+    Trash2,
     Type,
-    Zap,
   } from "@lucide/svelte";
-  import type { AppSettings, BootstrapState, PipelineStatus, TargetLanguage } from "$lib/types";
+  import type { AppSettings, BootstrapState, PermissionSnapshot, PipelineStatus, TargetLanguage } from "$lib/types";
 
-  type SettingsTab = "app" | "history" | "model";
+  type SettingsSection = "app" | "history" | "model";
 
   const targetLanguages: TargetLanguage[] = [
     "English",
@@ -35,23 +37,52 @@
     defaultMode: "dictate",
     targetLanguage: "English",
     hotkeyLabel: "fn",
-    commandHotkeyLabel: "Option+fn",
-    recordingBehavior: "holdToTalk",
+    translateHotkeyLabel: "Option+fn",
+    commandHotkeyLabel: "Shift+fn",
     history: "enabled",
-    providerId: "openai",
   };
 
   let settings = $state<AppSettings>(fallbackSettings);
   let status = $state<PipelineStatus>("idle");
-  let activeTab = $state<SettingsTab>("app");
+  let permissions = $state<PermissionSnapshot>({ microphone: "unknown", accessibility: "unknown", inputMonitoring: "unknown" });
+  let apiKeyConfigured = $state(false);
+  let activeSection = $state<SettingsSection>("app");
+  let recordingShortcut = $state<"dictate" | "translate" | "command" | null>(null);
   let loading = $state(true);
-  let saving = $state(false);
   let error = $state("");
   let runningInTauri = $state(false);
 
+  let waveHeights = $state<number[]>([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
+  let audioCtx: AudioContext | null = null;
+  let analyserNode: AnalyserNode | null = null;
+  let audioStream: MediaStream | null = null;
+  let waveFrame: number | null = null;
+
+  const waveBars = 11;
+
+  let resultText = $state("");
+  let showResult = $state(false);
+
+  const settingsSnapshot = $derived(JSON.stringify(settings));
+  const sectionTitle = $derived(
+    activeSection === "app" ? "App" : activeSection === "history" ? "History" : "Model",
+  );
+
+  const allPermissionsReady = $derived(
+    permissions.microphone === "granted" && permissions.accessibility === "granted",
+  );
+
+  const statusDot = $derived(
+    status === "recording" ? "recording"
+    : status === "idle" && (!allPermissionsReady || !apiKeyConfigured) ? "pending"
+    : status,
+  );
+
   const statusLabel = $derived(
     status === "idle"
-      ? "Ready"
+      ? (allPermissionsReady
+          ? (apiKeyConfigured ? "Ready" : "Pending provider")
+          : (apiKeyConfigured ? "Pending permissions" : "Pending"))
       : status === "recording"
         ? "Recording"
         : status === "transcribing"
@@ -74,6 +105,8 @@
       const bootstrap = await invoke<BootstrapState>("get_bootstrap_state");
       settings = bootstrap.settings;
       status = bootstrap.status;
+      permissions = bootstrap.permissions;
+      apiKeyConfigured = bootstrap.apiKeyConfigured ?? false;
     } catch (cause) {
       error = readableError(cause);
     } finally {
@@ -81,33 +114,128 @@
     }
   }
 
-  async function saveSettings() {
-    saving = true;
+  async function persistSettings(nextSettings: AppSettings) {
     error = "";
     try {
       if (runningInTauri) {
-        settings = await invoke<AppSettings>("save_settings", { settings });
+        await invoke<AppSettings>("save_settings", { settings: nextSettings });
       }
     } catch (cause) {
       error = readableError(cause);
-    } finally {
-      saving = false;
     }
   }
 
   async function toggleTestRecording() {
     error = "";
+    if (status === "recording") {
+      await submitRecording();
+      return;
+    }
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>(
-          status === "recording" ? "stop_test_dictation" : "start_test_dictation",
-        );
+        status = await invoke<PipelineStatus>("start_test_dictation");
       } else {
-        status = status === "recording" ? "idle" : "recording";
+        status = "recording";
       }
     } catch (cause) {
       error = readableError(cause);
     }
+  }
+
+  async function submitRecording() {
+    stopAudioCapture();
+    try {
+      if (runningInTauri) {
+        status = await invoke<PipelineStatus>("stop_test_dictation");
+      } else {
+        status = "transcribing";
+      }
+    } catch (cause) {
+      error = readableError(cause);
+      return;
+    }
+
+    await delay(1000);
+    status = "transforming";
+    await delay(700);
+    resultText =
+      "This is a simulated output. In production, Vowel will show the actual transcribed and polished text here, ready to copy and paste wherever you need it.";
+    showResult = true;
+    status = "idle";
+  }
+
+  async function cancelRecording() {
+    stopAudioCapture();
+    try {
+      if (runningInTauri) {
+        status = await invoke<PipelineStatus>("stop_test_dictation");
+      } else {
+        status = "idle";
+      }
+    } catch (cause) {
+      error = readableError(cause);
+    }
+  }
+
+  function copyResult() {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(resultText);
+    }
+    showResult = false;
+    resultText = "";
+  }
+
+  function dismissResult() {
+    showResult = false;
+    resultText = "";
+  }
+
+  function delay(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function startAudioCapture() {
+    stopAudioCapture();
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new AudioContext();
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 64;
+      analyserNode.smoothingTimeConstant = 0.4;
+      const source = audioCtx.createMediaStreamSource(audioStream);
+      source.connect(analyserNode);
+
+      const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+
+      const tick = () => {
+        if (!analyserNode) return;
+        analyserNode.getByteFrequencyData(dataArray);
+        waveHeights = Array.from(dataArray.slice(0, waveBars)).map(
+          (v) => Math.max(3, (v / 255) * 22),
+        );
+        waveFrame = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      // mic not available — keep CSS animation fallback
+    }
+  }
+
+  function stopAudioCapture() {
+    if (waveFrame !== null) {
+      cancelAnimationFrame(waveFrame);
+      waveFrame = null;
+    }
+    if (audioCtx) {
+      audioCtx.close();
+      audioCtx = null;
+      analyserNode = null;
+    }
+    if (audioStream) {
+      audioStream.getTracks().forEach((t) => t.stop());
+      audioStream = null;
+    }
+    waveHeights = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
   }
 
   function readableError(cause: unknown) {
@@ -118,8 +246,123 @@
     return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   }
 
+  function shortcutParts(shortcut: string) {
+    return shortcut
+      .split("+")
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function startShortcutRecording(target: "dictate" | "translate" | "command") {
+    recordingShortcut = recordingShortcut === target ? null : target;
+  }
+
+  function readableShortcutKey(key: string) {
+    const aliases: Record<string, string> = {
+      " ": "Space",
+      ArrowUp: "Up",
+      ArrowRight: "Right",
+      ArrowDown: "Down",
+      ArrowLeft: "Left",
+      Escape: "Esc",
+    };
+
+    if (aliases[key]) return aliases[key];
+    if (key.length === 1) return key.toUpperCase();
+    return key;
+  }
+
+  function shortcutFromEvent(event: KeyboardEvent) {
+    const keys: string[] = [];
+    if (event.metaKey) keys.push("Command");
+    if (event.altKey) keys.push("Option");
+    if (event.ctrlKey) keys.push("Control");
+    if (event.shiftKey) keys.push("Shift");
+
+    if (!["Meta", "Alt", "Control", "Shift"].includes(event.key)) {
+      keys.push(readableShortcutKey(event.key));
+    }
+
+    return keys.join("+");
+  }
+
   $effect(() => {
     void loadBootstrap();
+  });
+
+  $effect(() => {
+    if (loading || !runningInTauri) return;
+
+    const nextSettings = JSON.parse(settingsSnapshot) as AppSettings;
+    const timeout = window.setTimeout(() => {
+      void persistSettings(nextSettings);
+    }, 120);
+
+    return () => window.clearTimeout(timeout);
+  });
+
+  $effect(() => {
+    if (!recordingShortcut || typeof window === "undefined") return;
+
+    let captured = false;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (captured) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.key === "Escape") {
+        captured = true;
+        recordingShortcut = null;
+        return;
+      }
+
+      const shortcut = shortcutFromEvent(event);
+      if (!shortcut || ["Command", "Option", "Control", "Shift"].includes(shortcut)) return;
+
+      captured = true;
+
+      if (recordingShortcut === "dictate") {
+        settings.hotkeyLabel = shortcut;
+      } else if (recordingShortcut === "translate") {
+        settings.translateHotkeyLabel = shortcut;
+      } else {
+        settings.commandHotkeyLabel = shortcut;
+      }
+      recordingShortcut = null;
+    };
+
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  });
+
+  $effect(() => {
+    const isActive = status === "recording" || status === "transcribing" || status === "transforming" || showResult;
+    if (!isActive || typeof window === "undefined") return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (showResult) {
+          dismissResult();
+        } else if (status === "recording") {
+          void cancelRecording();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  $effect(() => {
+    if (status === "recording") {
+      void startAudioCapture();
+    } else {
+      stopAudioCapture();
+    }
   });
 </script>
 
@@ -135,33 +378,42 @@
     </div>
 
     <nav class="vk-nav">
-      <button class="vk-nav__button" aria-current="page">
+      <button
+        class="vk-nav__button"
+        aria-current={activeSection === "app" ? "page" : undefined}
+        onclick={() => (activeSection = "app")}
+      >
         <Settings />
-        <span>Settings</span>
+        <span>App</span>
       </button>
-      <button class="vk-nav__button">
-        <ShieldCheck />
-        <span>Setup</span>
+      <button
+        class="vk-nav__button"
+        aria-current={activeSection === "history" ? "page" : undefined}
+        onclick={() => (activeSection = "history")}
+      >
+        <History />
+        <span>History</span>
       </button>
-      <button class="vk-nav__button">
-        <Zap />
-        <span>Pipeline</span>
+      <button
+        class="vk-nav__button"
+        aria-current={activeSection === "model" ? "page" : undefined}
+        onclick={() => (activeSection = "model")}
+      >
+        <KeyRound />
+        <span>Model</span>
       </button>
     </nav>
-
-    <div class="vk-sidebar__footer">
-      <div class="vk-status" data-status={status}>
-        <span class="vk-status__dot" aria-hidden="true"></span>
-        <span class="ds-spec ds-spec--ink">{statusLabel}</span>
-      </div>
-    </div>
   </aside>
+
+  <div class="vk-status" data-status={statusDot}>
+    <span class="vk-status__dot" aria-hidden="true"></span>
+    <span class="ds-spec ds-spec--ink">{statusLabel}</span>
+  </div>
 
   <section class="vk-main" aria-label="Vowel settings">
     <header class="vk-topbar">
       <div class="vk-topbar__left">
-        <h1 class="vk-title">Settings</h1>
-        <span class="ds-tag ds-tag--system">macOS v0.1</span>
+        <h1 class="vk-title">{sectionTitle}</h1>
       </div>
       <div class="vk-topbar__right">
         <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="Test recording" onclick={toggleTestRecording}>
@@ -171,9 +423,6 @@
             <Play size={14} />
           {/if}
         </button>
-        <button class="ds-btn ds-btn--ink ds-btn--sm" disabled={saving || loading} onclick={saveSettings}>
-          <span>{saving ? "Saving" : "Save"}</span>
-        </button>
       </div>
     </header>
 
@@ -182,54 +431,14 @@
         <p class="vk-error">{error}</p>
       {/if}
 
-      <div class="vk-tabs" role="tablist" aria-label="Settings sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "app"}
-          aria-controls="app-panel"
-          onclick={() => (activeTab = "app")}
-        >
-          <Settings size={14} />
-          App
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "history"}
-          aria-controls="history-panel"
-          onclick={() => (activeTab = "history")}
-        >
-          <History size={14} />
-          History
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "model"}
-          aria-controls="model-panel"
-          onclick={() => (activeTab = "model")}
-        >
-          <KeyRound size={14} />
-          Model
-        </button>
-      </div>
-
-      {#if activeTab === "app"}
-        <div id="app-panel" role="tabpanel" aria-label="App settings">
+      {#if activeSection === "app"}
+        <div id="app-section" aria-label="App settings">
           <section class="vk-section" aria-labelledby="app-heading">
             <div class="vk-section__head">
               <span class="ds-spec">01 / app</span>
               <h2 id="app-heading" class="vk-section__title">General</h2>
             </div>
             <div class="vk-section__body">
-              <div class="vk-row">
-                <div class="vk-row__label">Version</div>
-                <div class="vk-row__control">
-                  <span class="vk-value">0.1.0</span>
-                </div>
-              </div>
-
               <div class="vk-row">
                 <div class="vk-row__label">Default mode</div>
                 <div class="vk-row__control">
@@ -267,7 +476,7 @@
 
               <div class="vk-row">
                 <div class="vk-row__label">Translate target</div>
-                <label class="vk-row__control ds-field">
+                <label class="vk-row__control vk-select-btn">
                   <Languages size={14} />
                   <select class="vk-select" bind:value={settings.targetLanguage} aria-label="Translate target language">
                     {#each targetLanguages as language}
@@ -280,24 +489,7 @@
               <div class="vk-row">
                 <div class="vk-row__label">Recording</div>
                 <div class="vk-row__control">
-                  <div class="ds-segmented" role="tablist" aria-label="Recording behavior">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.recordingBehavior === "holdToTalk"}
-                      onclick={() => (settings.recordingBehavior = "holdToTalk")}
-                    >
-                      Hold
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.recordingBehavior === "toggle"}
-                      onclick={() => (settings.recordingBehavior = "toggle")}
-                    >
-                      Toggle
-                    </button>
-                  </div>
+                  <span class="vk-value">Hold and toggle triggers are both supported</span>
                 </div>
               </div>
             </div>
@@ -310,30 +502,66 @@
             </div>
             <div class="vk-section__body">
               <div class="vk-row">
-                <div class="vk-row__label">Dictate / Translate</div>
-                <label class="vk-row__control ds-field">
-                  <input class="ds-input" bind:value={settings.hotkeyLabel} />
-                </label>
+                <div class="vk-row__label">Dictate</div>
+                <div class="vk-row__control vk-shortcut-row">
+                  <button
+                    class={`vk-shortcut-combo ${recordingShortcut === "dictate" ? "vk-shortcut-combo--recording" : ""}`}
+                    type="button"
+                    aria-label="Record dictate shortcut"
+                    aria-pressed={recordingShortcut === "dictate"}
+                    onclick={() => startShortcutRecording("dictate")}
+                  >
+                    {#if recordingShortcut === "dictate"}
+                      <span class="vk-shortcut-capture">Press keys</span>
+                    {:else}
+                      {#each shortcutParts(settings.hotkeyLabel) as key}
+                        <span class="vk-keycap">{key}</span>
+                      {/each}
+                      <span class="vk-shortcut-hover">Click to record</span>
+                    {/if}
+                  </button>
+                </div>
+              </div>
+              <div class="vk-row">
+                <div class="vk-row__label">Translate</div>
+                <div class="vk-row__control vk-shortcut-row">
+                  <button
+                    class={`vk-shortcut-combo ${recordingShortcut === "translate" ? "vk-shortcut-combo--recording" : ""}`}
+                    type="button"
+                    aria-label="Record translate shortcut"
+                    aria-pressed={recordingShortcut === "translate"}
+                    onclick={() => startShortcutRecording("translate")}
+                  >
+                    {#if recordingShortcut === "translate"}
+                      <span class="vk-shortcut-capture">Press keys</span>
+                    {:else}
+                      {#each shortcutParts(settings.translateHotkeyLabel) as key}
+                        <span class="vk-keycap">{key}</span>
+                      {/each}
+                      <span class="vk-shortcut-hover">Click to record</span>
+                    {/if}
+                  </button>
+                </div>
               </div>
               <div class="vk-row">
                 <div class="vk-row__label">Command</div>
-                <label class="vk-row__control ds-field">
-                  <input class="ds-input" bind:value={settings.commandHotkeyLabel} />
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section class="vk-section" aria-labelledby="insertion-heading">
-            <div class="vk-section__head">
-              <span class="ds-spec">03 / insertion</span>
-              <h2 id="insertion-heading" class="vk-section__title">Output</h2>
-            </div>
-            <div class="vk-section__body">
-              <div class="vk-row">
-                <div class="vk-row__label">Paste</div>
-                <div class="vk-row__control">
-                  <span class="vk-value">Clipboard restored</span>
+                <div class="vk-row__control vk-shortcut-row">
+                  <button
+                    class={`vk-shortcut-combo ${recordingShortcut === "command" ? "vk-shortcut-combo--recording" : ""}`}
+                    type="button"
+                    aria-label="Record command shortcut"
+                    aria-pressed={recordingShortcut === "command"}
+                    onclick={() => startShortcutRecording("command")}
+                  >
+                    {#if recordingShortcut === "command"}
+                      <span class="vk-shortcut-capture">Press keys</span>
+                    {:else}
+                      {#each shortcutParts(settings.commandHotkeyLabel) as key}
+                        <span class="vk-keycap">{key}</span>
+                      {/each}
+                      <span class="vk-shortcut-hover">Click to record</span>
+                    {/if}
+                  </button>
                 </div>
               </div>
             </div>
@@ -341,7 +569,7 @@
 
           <section class="vk-section" aria-labelledby="setup-heading">
             <div class="vk-section__head">
-              <span class="ds-spec">04 / setup</span>
+              <span class="ds-spec">03 / setup</span>
               <h2 id="setup-heading" class="vk-section__title">Permissions</h2>
             </div>
             <div class="vk-section__body">
@@ -352,7 +580,11 @@
                     <div class="vk-permission__label">Microphone</div>
                     <div class="vk-permission__hint">Required for recording.</div>
                   </div>
-                  <span class="ds-tag">Pending</span>
+                  {#if permissions.microphone === "granted"}
+                    <span class="ds-tag ds-tag--set">granted</span>
+                  {:else}
+                    <span class="ds-tag ds-tag--pending">pending</span>
+                  {/if}
                 </div>
                 <div class="vk-permission">
                   <span class="vk-permission__icon"><Clipboard size={16} /></span>
@@ -360,44 +592,44 @@
                     <div class="vk-permission__label">Accessibility</div>
                     <div class="vk-permission__hint">Required for paste and selected-text command workflows.</div>
                   </div>
-                  <span class="ds-tag">Pending</span>
+                  {#if permissions.accessibility === "granted"}
+                    <span class="ds-tag ds-tag--set">granted</span>
+                  {:else}
+                    <span class="ds-tag ds-tag--pending">pending</span>
+                  {/if}
                 </div>
                 <div class="vk-permission">
-                  <span class="vk-permission__icon"><Check size={16} /></span>
+                  <span class="vk-permission__icon"><Keyboard size={16} /></span>
                   <div>
                     <div class="vk-permission__label">Hotkey</div>
-                    <div class="vk-permission__hint">Default: {settings.hotkeyLabel}</div>
+                    <div class="vk-permission__hint">Listening for global keyboard shortcut.</div>
                   </div>
-                  <span class="ds-tag ds-tag--system">Set</span>
+                  <span class="ds-tag ds-tag--set">set</span>
                 </div>
               </div>
             </div>
           </section>
 
-          <section class="vk-section" aria-labelledby="overlay-heading">
+          <section class="vk-section" aria-labelledby="updates-heading">
             <div class="vk-section__head">
-              <span class="ds-spec">05 / state</span>
-              <h2 id="overlay-heading" class="vk-section__title">Overlay</h2>
+              <span class="ds-spec">04 / app</span>
+              <h2 id="updates-heading" class="vk-section__title">Updates</h2>
             </div>
             <div class="vk-section__body">
-              <div class="vk-overlay-preview">
-                <div class="vk-overlay-bubble">
-                  <span class="vk-status" data-status={status}>
-                    <span class="vk-status__dot" aria-hidden="true"></span>
-                  </span>
-                  <span class="ds-spec ds-spec--ink">{statusLabel}</span>
+              <div class="vk-row">
+                <div class="vk-row__label">Version</div>
+                <div class="vk-row__control">
+                  <span class="vk-value">0.1.0</span>
                 </div>
-                <div class="vk-actions">
-                  <button class="ds-btn ds-btn--sm" onclick={toggleTestRecording}>
-                    {status === "recording" ? "Stop" : "Test"}
-                  </button>
-                </div>
+              </div>
+              <div class="vk-actions">
+                <button class="ds-btn ds-btn--sm" type="button" disabled>Check for updates</button>
               </div>
             </div>
           </section>
         </div>
-      {:else if activeTab === "history"}
-        <div id="history-panel" role="tabpanel" aria-label="History settings">
+      {:else if activeSection === "history"}
+        <div id="history-section" aria-label="History settings">
           <section class="vk-section" aria-labelledby="history-heading">
             <div class="vk-section__head">
               <span class="ds-spec">01 / history</span>
@@ -415,12 +647,11 @@
                     aria-checked={settings.history === "enabled"}
                     type="button"
                     onclick={() => (settings.history = settings.history === "enabled" ? "disabled" : "enabled")}
-                  >
-                    <span class="ds-toggle__thumb"></span>
-                  </button>
+                  ></button>
                 </div>
               </div>
 
+              {#if settings.history === "enabled"}
               <div class="vk-row">
                 <div class="vk-row__label">Storage</div>
                 <div class="vk-row__control">
@@ -428,50 +659,46 @@
                 </div>
               </div>
 
-              <div class="vk-row">
+              <div class="vk-row vk-row--stack">
                 <div class="vk-row__label">Entries</div>
                 <div class="vk-row__control">
-                  <div class="vk-empty-state">
-                    <span class="ds-spec">No history yet</span>
+                  <table class="vk-history-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Mode</th>
+                        <th scope="col">Output</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td colspan="3" style="text-align: center">No history yet</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div class="vk-history-actions">
+                    <button class="ds-btn ds-btn--sm" type="button" disabled>Clear history</button>
                   </div>
                 </div>
               </div>
-
-              <div class="vk-actions">
-                <button class="ds-btn ds-btn--sm" type="button" disabled>Clear history</button>
-              </div>
+              {/if}
             </div>
           </section>
         </div>
       {:else}
-        <div id="model-panel" role="tabpanel" aria-label="Model settings">
+        <div id="model-section" aria-label="Model settings">
           <section class="vk-section" aria-labelledby="model-heading">
             <div class="vk-section__head">
               <span class="ds-spec">01 / model</span>
-              <h2 id="model-heading" class="vk-section__title">Provider</h2>
+              <h2 id="model-heading" class="vk-section__title">OpenAI</h2>
             </div>
             <div class="vk-section__body">
               <div class="vk-row">
-                <div class="vk-row__label">Provider</div>
-                <div class="vk-row__control">
-                  <div class="ds-segmented" role="tablist" aria-label="Provider">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.providerId === "openai"}
-                      onclick={() => (settings.providerId = "openai")}
-                    >
-                      OpenAI
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="vk-row">
                 <div class="vk-row__label">API key</div>
                 <div class="vk-row__control">
-                  <label class="ds-field ds-field--pill">
-                    <input class="ds-input" type="password" value="" placeholder="Stored in macOS Keychain" />
+                  <label class="ds-field">
+                    <KeyRound size={14} />
+                    <input class="ds-input" type="text" value="" placeholder="Stored in macOS Keychain" />
                   </label>
                 </div>
               </div>
@@ -489,4 +716,53 @@
       {/if}
     </div>
   </section>
+
+  {#if status !== "idle" && status !== "error"}
+    {@const processing = status !== "recording"}
+    <div class="vk-overlay" class:vk-overlay--processing={processing}>
+      <button
+        class="vk-overlay__cancel"
+        onclick={cancelRecording}
+        disabled={processing}
+        aria-label="Cancel recording"
+      >
+        <Trash2 size={14} />
+      </button>
+      <div class="vk-overlay__center">
+        <div class="vk-overlay__wave" style="visibility: {processing ? 'hidden' : 'visible'}">
+          {#each waveHeights as height}
+            <span class="vk-wave-bar" style="height: {height}px"></span>
+          {/each}
+        </div>
+        <span class="vk-overlay__label" style="visibility: {processing ? 'visible' : 'hidden'}">{statusLabel}</span>
+      </div>
+      <button
+        class="vk-overlay__submit"
+        onclick={submitRecording}
+        disabled={processing}
+        aria-label="Stop recording"
+      >
+        {#if processing}
+          <LoaderCircle size={14} />
+        {:else}
+          <ArrowUp size={14} />
+        {/if}
+      </button>
+    </div>
+  {/if}
+
+  {#if showResult}
+    <div class="vk-result">
+      <div class="vk-result__scroll">
+        <p class="vk-result__text">{resultText}</p>
+      </div>
+      <div class="vk-result__actions">
+        <button class="ds-btn ds-btn--ink ds-btn--sm" onclick={copyResult}>
+          <Copy size={12} />
+          Copy
+        </button>
+        <span class="vk-result__hint">or Esc to dismiss</span>
+      </div>
+    </div>
+  {/if}
 </main>

@@ -1,5 +1,4 @@
 export type AppMode = "dictate" | "translate" | "command";
-export type RecordingBehavior = "holdToTalk" | "toggle";
 export type HistorySetting = "enabled" | "disabled";
 export type TargetLanguage =
   | "English"
@@ -25,10 +24,9 @@ export interface AppSettings {
   defaultMode: AppMode;
   targetLanguage: TargetLanguage;
   hotkeyLabel: string;
+  translateHotkeyLabel: string;
   commandHotkeyLabel: string;
-  recordingBehavior: RecordingBehavior;
   history: HistorySetting;
-  providerId: string;
 }
 
 export interface PermissionSnapshot {
@@ -41,4 +39,5 @@ export interface BootstrapState {
   settings: AppSettings;
   status: PipelineStatus;
   permissions: PermissionSnapshot;
+  apiKeyConfigured: boolean;
 }

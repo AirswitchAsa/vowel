@@ -118,7 +118,9 @@ not store raw audio, API keys, transient clipboard contents, or debug payloads.
 ### settings
 
 Defines user-facing settings and defaults. v0.1 intentionally omits model
-selection from settings; provider defaults are chosen internally.
+selection, provider selection, and recording-behavior selection from settings;
+provider defaults are chosen internally and hold/toggle triggers are both
+available.
 
 ### output
 

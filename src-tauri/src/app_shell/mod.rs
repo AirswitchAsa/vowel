@@ -8,6 +8,7 @@ pub struct BootstrapState {
     pub settings: AppSettings,
     pub status: PipelineStatus,
     pub permissions: PermissionSnapshot,
+    pub api_key_configured: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

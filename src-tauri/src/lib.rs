@@ -45,6 +45,7 @@ fn get_bootstrap_state(state: tauri::State<'_, AppState>) -> Result<BootstrapSta
         settings,
         status,
         permissions: platform_macos::PermissionSnapshot::not_requested(),
+        api_key_configured: false,
     })
 }
 

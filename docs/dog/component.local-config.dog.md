@@ -11,7 +11,7 @@ Persists non-secret app settings and local-only history in the app config direct
 ## Events
 
 - Loads defaults on first launch.
-- Saves settings changes from `#SettingsUI`.
+- Persists immediate settings changes from `#SettingsUI`.
 - Writes `!WriteLocalHistory` entries.
 - Clears history at `@User` request.
 

@@ -26,22 +26,24 @@ can build without a private local package dependency.
 - Make the first screen an actual settings/control surface, not a landing page.
 - Keep the chrome quiet and operational.
 - Use visible status states for the voice pipeline.
-- Use top-level tabs for App, History, and Model settings.
+- Use the left sidebar as the top-level switcher for App, History, and Model settings.
 - Use segmented controls for compact option groups such as modes.
 - Use switches for binary settings such as local history.
+- Use pill shortcut chips that switch into recording mode when clicked.
 - Use compact rows for permissions and setup state.
 - Avoid stacked cards and decorative gradients.
+- Apply settings immediately instead of asking for an explicit Save action.
 - Copy Typeless's core interaction: hold shortcut, speak, release, insert.
 
 ## Primary Surfaces
 
-- Settings window: App, History, and Model tabs.
-- App tab: version, hotkeys, mode, target language, recording, insertion, and permissions.
-- History tab: local history setting, storage status, and clear-history affordance.
-- Model tab: provider and API key.
+- Settings window: App, History, and Model sections in the left sidebar.
+- App section: mode, target language, hotkeys, permissions, and update trigger.
+- History section: local history setting, storage status, history table, and clear-history affordance.
+- Model section: OpenAI API key and automatic model routing.
 - Onboarding checklist: key, microphone permission, accessibility permission,
   hotkey, test dictation.
-- Recording overlay: tiny status bubble with state and elapsed time.
+- Recording overlay: deferred until the core settings and menu bar surfaces settle.
 - Menu bar status: idle, recording, processing, error.
 - History view: local recent outputs with clear/delete controls.
 
