@@ -1,0 +1,318 @@
+/* Local subset inspired by /apps/packages/design-system.
+   Vokal vendors these primitives so the open-source repo remains standalone. */
+
+:root {
+  --nihon-shiro: #ffffff;
+  --nihon-gofuniro: #fffffc;
+  --nihon-shironeri: #f3f3f2;
+  --nihon-shiraumenezu: #e5e4e6;
+  --nihon-shironezu: #dcdddd;
+  --nihon-ginnezu: #afafb0;
+  --nihon-nibiiro: #727171;
+  --nihon-sumi: #595857;
+  --nihon-rouiro: #2b2b2b;
+  --nihon-keshizumiiro: #434343;
+  --nihon-seiheki: #478384;
+  --nihon-hisuiiro: #38b48b;
+  --nihon-getsupaku: #eaf4fc;
+  --nihon-konnezu: #44617b;
+  --nihon-shinku: #a22041;
+  --nihon-akani: #ce5242;
+  --nihon-yamabukiiro: #f8b500;
+
+  --paper: var(--nihon-shiro);
+  --paper-soft: var(--nihon-gofuniro);
+  --paper-grey: var(--nihon-shironeri);
+  --paper-inverse: var(--nihon-rouiro);
+  --ink: var(--nihon-rouiro);
+  --ink-soft: var(--nihon-sumi);
+  --muted: var(--nihon-nibiiro);
+  --line: var(--nihon-shiraumenezu);
+  --line-strong: var(--nihon-shironezu);
+  --action: var(--nihon-seiheki);
+  --action-ink: var(--nihon-shiro);
+  --action-soft: var(--nihon-getsupaku);
+  --system: var(--nihon-seiheki);
+  --danger: var(--nihon-shinku);
+  --warning: var(--nihon-yamabukiiro);
+
+  --ds-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ds-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ds-font-mark: "Courier Prime", "Courier New", ui-monospace, monospace;
+
+  --ds-text-2xs: 11px;
+  --ds-text-xs: 12px;
+  --ds-text-sm: 13px;
+  --ds-text-body: 14px;
+  --ds-text-md: 16px;
+  --ds-text-lg: 18px;
+  --ds-text-xl: 22px;
+  --ds-text-2xl: 28px;
+  --ds-leading-tight: 1.05;
+  --ds-leading-normal: 1.55;
+  --ds-weight-regular: 400;
+  --ds-weight-medium: 500;
+  --ds-weight-semibold: 600;
+  --ds-radius-pill: 999px;
+  --ds-radius-circle: 50%;
+  --ds-motion-base: 150ms;
+  --ds-ease-standard: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: var(--nihon-rouiro);
+    --paper-soft: var(--nihon-keshizumiiro);
+    --paper-grey: #4b4b4b;
+    --paper-inverse: var(--nihon-gofuniro);
+    --ink: var(--nihon-shiro);
+    --ink-soft: var(--nihon-shironezu);
+    --muted: var(--nihon-ginnezu);
+    --line: var(--nihon-sumi);
+    --line-strong: var(--nihon-keshizumiiro);
+    --action: var(--nihon-hisuiiro);
+    --action-ink: var(--nihon-rouiro);
+    --action-soft: var(--nihon-konnezu);
+    --danger: var(--nihon-akani);
+  }
+}
+
+.ds-spec {
+  color: var(--muted);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-2xs);
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.ds-spec--ink {
+  color: var(--ink);
+}
+
+.ds-body {
+  color: var(--ink-soft);
+  font-size: var(--ds-text-body);
+  line-height: var(--ds-leading-normal);
+}
+
+.ds-mono,
+.ds-num {
+  font-family: var(--ds-font-mono);
+}
+
+.ds-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--ds-weight-medium);
+  gap: 8px;
+  height: 40px;
+  justify-content: center;
+  letter-spacing: 0;
+  padding: 0 20px;
+  text-decoration: none;
+  transition: background var(--ds-motion-base) var(--ds-ease-standard),
+    border-color var(--ds-motion-base) var(--ds-ease-standard),
+    color var(--ds-motion-base) var(--ds-ease-standard);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ds-btn:hover {
+  border-color: var(--ink);
+}
+
+.ds-btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--action-soft);
+  outline: 0;
+}
+
+.ds-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.ds-btn--ink {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.ds-btn--ink:hover {
+  background: color-mix(in srgb, var(--ink), var(--paper) 15%);
+  border-color: color-mix(in srgb, var(--ink), var(--paper) 15%);
+}
+
+.ds-btn--action {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--action-ink);
+}
+
+.ds-btn--action:hover {
+  background: color-mix(in srgb, var(--action), var(--paper) 15%);
+  border-color: color-mix(in srgb, var(--action), var(--paper) 15%);
+}
+
+.ds-btn--ghost {
+  border-color: transparent;
+  height: auto;
+  padding: 0 4px;
+}
+
+.ds-btn--icon {
+  border-radius: var(--ds-radius-circle);
+  height: 40px;
+  padding: 0;
+  width: 40px;
+}
+
+.ds-btn--sm {
+  font-size: 12px;
+  height: 32px;
+  padding: 0 14px;
+}
+
+.ds-btn--icon.ds-btn--sm {
+  height: 32px;
+  width: 32px;
+}
+
+.ds-field {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid var(--line-strong);
+  color: var(--ink);
+  display: flex;
+  gap: 10px;
+  height: 44px;
+  padding: 0 4px;
+  transition: border-color var(--ds-motion-base) var(--ds-ease-standard);
+}
+
+.ds-field:focus-within {
+  border-bottom-color: var(--ink);
+}
+
+.ds-field--pill {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  height: 48px;
+  padding: 0 18px;
+}
+
+.ds-input {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  font-size: var(--ds-text-body);
+  height: 100%;
+  min-width: 0;
+  outline: 0;
+  padding: 0;
+}
+
+.ds-input::placeholder {
+  color: var(--muted);
+}
+
+.ds-segmented {
+  align-items: stretch;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 3px;
+}
+
+.ds-segmented > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  color: var(--ink-soft);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: var(--ds-weight-medium);
+  gap: 6px;
+  height: 30px;
+  justify-content: center;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.ds-segmented > button:hover {
+  color: var(--ink);
+}
+
+.ds-segmented > button[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ds-toggle-row {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.ds-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  padding: 3px;
+  width: 50px;
+}
+
+.ds-toggle__thumb {
+  background: var(--muted);
+  border-radius: var(--ds-radius-circle);
+  display: block;
+  height: 20px;
+  transition: transform var(--ds-motion-base) var(--ds-ease-standard),
+    background var(--ds-motion-base) var(--ds-ease-standard);
+  width: 20px;
+}
+
+.ds-toggle[aria-checked="true"] .ds-toggle__thumb {
+  background: var(--action);
+  transform: translateX(20px);
+}
+
+.ds-tag {
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  color: var(--ink-soft);
+  display: inline-flex;
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-2xs);
+  gap: 6px;
+  height: 26px;
+  letter-spacing: 0.08em;
+  padding: 0 10px;
+  text-transform: uppercase;
+}
+
+.ds-tag--system {
+  border-color: color-mix(in srgb, var(--system), var(--paper) 45%);
+  color: var(--system);
+}
