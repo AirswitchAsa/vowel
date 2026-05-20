@@ -119,6 +119,21 @@ extern "C" {
     fn AXIsProcessTrusted() -> bool;
 }
 
+/// Whether the process currently holds macOS Accessibility trust.
+///
+/// `#OutputInserter` must call this before any synthetic keystroke: enigo drops
+/// key events silently when this permission is missing, so failure cannot be
+/// detected after the fact.
+#[cfg(target_os = "macos")]
+pub fn accessibility_granted() -> bool {
+    unsafe { AXIsProcessTrusted() }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn accessibility_granted() -> bool {
+    true
+}
+
 pub fn open_permission_pane(pane: PermissionPane) -> Result<(), String> {
     let url = match pane {
         PermissionPane::Microphone => {

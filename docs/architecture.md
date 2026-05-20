@@ -45,7 +45,14 @@ Command Hotkey
 ### app_shell
 
 Owns app lifecycle, window routing, tray/menu-bar behavior, and Tauri command
-registration.
+registration. Split into `app_shell::tray` (menu-bar menu) and
+`app_shell::commands` (the `#[tauri::command]` handlers).
+
+### hotkey
+
+Parses user-facing shortcut labels and registers global hotkeys through the
+Tauri global-shortcut plugin. Hotkey events drive `pipeline` recording
+orchestration; the module holds no provider or macOS implementation detail.
 
 ### platform_macos
 

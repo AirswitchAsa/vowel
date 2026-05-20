@@ -178,4 +178,16 @@ mod tests {
         let settings: AppSettings = serde_json::from_str(json).expect("deserialize");
         assert_eq!(settings.microphone_device_name, None);
     }
+
+    #[test]
+    fn settings_default_values() {
+        let s = AppSettings::default();
+        assert_eq!(s.default_mode, AppMode::Dictate);
+        assert_eq!(s.target_language, "English");
+        assert_eq!(s.hotkey_label, "fn");
+        assert_eq!(s.translate_hotkey_label, "Option+fn");
+        assert_eq!(s.command_hotkey_label, "Shift+fn");
+        assert_eq!(s.microphone_device_name, None);
+        assert_eq!(s.history, HistorySetting::Enabled);
+    }
 }

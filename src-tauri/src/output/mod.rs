@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
-use std::{process::Command, thread, time::Duration};
+use std::{thread, time::Duration};
+
+use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+
+use crate::platform_macos;
+
+const ACCESSIBILITY_ERROR: &str =
+    "Grant Accessibility access in System Settings, then try again.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,29 +51,46 @@ fn restore_clipboard(snapshot: ClipboardSnapshot) -> bool {
     }
 }
 
-fn simulate_keystroke(key: &str) -> Result<(), String> {
-    let status = Command::new("osascript")
-        .arg("-e")
-        .arg(format!(
-            "tell application \"System Events\" to keystroke \"{}\" using command down",
-            key
-        ))
-        .status()
-        .map_err(|e| format!("Failed to run paste automation: {}", e))?;
-
-    if status.success() {
+/// Verify Accessibility trust before simulating any keystroke.
+///
+/// enigo silently discards synthetic key events when this permission is
+/// missing, so the check must happen up front — there is no return value to
+/// inspect afterwards.
+fn ensure_accessibility() -> Result<(), String> {
+    if platform_macos::accessibility_granted() {
         Ok(())
     } else {
-        Err("macOS automation rejected the keyboard event. Grant Accessibility access in System Settings.".to_string())
+        Err(ACCESSIBILITY_ERROR.to_string())
     }
 }
 
+/// Simulate Command+`key` via enigo. Callers must run `ensure_accessibility`
+/// first; this only reports backend initialization failures, never dropped
+/// events.
+fn simulate_command_keystroke(key: char) -> Result<(), String> {
+    let mut enigo = Enigo::new(&Settings::default())
+        .map_err(|e| format!("Could not initialize keyboard simulation: {}", e))?;
+
+    enigo
+        .key(Key::Meta, Direction::Press)
+        .map_err(|e| format!("Keyboard simulation failed: {}", e))?;
+
+    let press = enigo.key(Key::Unicode(key), Direction::Click);
+    let release = enigo.key(Key::Meta, Direction::Release);
+
+    press.map_err(|e| format!("Keyboard simulation failed: {}", e))?;
+    release.map_err(|e| format!("Keyboard simulation failed: {}", e))?;
+    Ok(())
+}
+
 pub fn capture_selected_text() -> Result<Option<String>, String> {
+    ensure_accessibility()?;
+
     let snapshot = snapshot_clipboard();
     let marker = format!("__vowel_selection_marker_{}__", uuid::Uuid::new_v4());
 
     write_clipboard_text(&marker)?;
-    simulate_keystroke("c")?;
+    simulate_command_keystroke('c')?;
     thread::sleep(Duration::from_millis(120));
 
     let selected = read_clipboard_text()
@@ -89,23 +113,18 @@ pub fn insert_output(request: &OutputRequest) -> Result<OutputResult, String> {
         return Err("No output text to paste.".to_string());
     }
 
+    ensure_accessibility()?;
+
     let snapshot = snapshot_clipboard();
     write_clipboard_text(&request.text)?;
     thread::sleep(Duration::from_millis(60));
 
-    let pasted = simulate_keystroke("v").is_ok();
+    simulate_command_keystroke('v')?;
     thread::sleep(Duration::from_millis(120));
     let clipboard_restored = restore_clipboard(snapshot);
 
-    if !pasted {
-        return Err(
-            "Paste failed. Grant Accessibility access in System Settings and try again."
-                .to_string(),
-        );
-    }
-
     Ok(OutputResult {
-        pasted,
+        pasted: true,
         clipboard_restored,
     })
 }
