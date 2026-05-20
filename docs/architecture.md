@@ -74,38 +74,32 @@ calling macOS APIs directly.
 Owns recording lifecycle, temporary audio paths, and format metadata. Raw audio
 is request-scoped and should not be written to history.
 
-### providers
+### engines
 
-Defines vendor-neutral protocols:
+Defines two mode-blind engine traits:
 
-- `Transcriber`
-- `Transformer`
-- `Translator`
-- `CommandRunner`
+- `TranscriptionEngine` — audio to text.
+- `LanguageEngine` — text to text.
 
-OpenAI is the only v0.1 implementation target. The core pipeline should still
-treat OpenAI as one implementation of these protocols, so later providers can be
-added without changing mode orchestration.
-
-Reserved future slots:
-
-- `LocalTranscriber`
-- `LocalTransformer`
-- `WhisperKitTranscriber`
-- `AnthropicTransformer`
-- `OpenRouterTransformer`
-- `OllamaTransformer`
+The two implementations back three configured slots: Transcription, Transform
+(Dictate and Translate tasks), and Command. Each slot has a backend enum of
+`OpenAI` or `Local`; only OpenAI is implemented in v0.1, and the resolver's
+`Local` branch returns a "not available yet" error. Engines resolve their own
+credentials at construction, so the pipeline never threads a shared API key.
+Prompt selection is not an engine concern — it lives in `pipeline`. The Command
+language engine carries a web-grounding flag fixed at construction.
 
 ### pipeline
 
-Coordinates mode-specific execution. It receives provider protocol objects and
-platform services, then moves through observable states:
+Coordinates mode-specific execution. It resolves engines for the request,
+selects the system prompt for the task, and moves through observable states:
 
 ```text
 Idle -> Recording -> Transcribing -> Transforming -> Pasting -> Idle
 ```
 
-`#Pipeline` must not know OpenAI request or response details.
+`#Pipeline` owns `run_pipeline` orchestration and the task-to-prompt mapping. It
+must not know OpenAI request or response details.
 
 ### prompts
 
@@ -124,10 +118,12 @@ not store raw audio, API keys, transient clipboard contents, or debug payloads.
 
 ### settings
 
-Defines user-facing settings and defaults. v0.1 intentionally omits model
-selection, provider selection, and recording-behavior selection from settings;
-provider defaults are chosen internally and hold/toggle triggers are both
-available.
+Defines user-facing settings and defaults, including per-slot engine config:
+`Transcription { backend }`, `Transform { backend, model }`, and
+`Command { backend, model, web_grounding }`. v0.1 exposes Transform and Command
+model pickers and backend dropdowns, but keeps the Transcription model internal
+and omits recording-behavior selection — hold and toggle triggers are both
+always available.
 
 ### output
 
@@ -142,20 +138,17 @@ restore previous clipboard
 
 When Command mode has selected text, paste should replace that selection.
 
-## Provider Config
+## Engine Config
 
-Provider config should include:
+Each engine slot is configured independently:
 
-- provider id
-- capability id, such as transcription or text transformation
-- internal model name
-- API key reference
-- base URL
-- timeout
-- temperature
-- mode-specific options
+- Transcription: backend only; the model is an internal default.
+- Transform: backend and model; serves the Dictate and Translate tasks.
+- Command: backend, model, and a web-grounding flag.
 
-These fields remain generic even while OpenAI is the only provider.
+Default models are `gpt-4o-mini-transcribe` (Transcription), `gpt-5.4-nano`
+(Transform), and `gpt-5.4-mini` (Command). The backend enum stays generic so a
+local backend can drop in without changing pipeline orchestration.
 
 ## macOS Target
 

@@ -20,6 +20,23 @@ export type PipelineStatus =
 
 export type PermissionState = "notRequested" | "granted" | "denied" | "unknown";
 
+export type EngineBackend = "openai" | "local";
+
+export interface TranscriptionEngineConfig {
+  backend: EngineBackend;
+}
+
+export interface TransformEngineConfig {
+  backend: EngineBackend;
+  model: string;
+}
+
+export interface CommandEngineConfig {
+  backend: EngineBackend;
+  model: string;
+  webGrounding: boolean;
+}
+
 export interface AppSettings {
   defaultMode: AppMode;
   targetLanguage: TargetLanguage;
@@ -28,6 +45,9 @@ export interface AppSettings {
   commandHotkeyLabel: string;
   microphoneDeviceName: string | null;
   history: HistorySetting;
+  transcription: TranscriptionEngineConfig;
+  transform: TransformEngineConfig;
+  command: CommandEngineConfig;
 }
 
 export interface PermissionSnapshot {

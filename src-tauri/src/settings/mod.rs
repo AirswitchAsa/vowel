@@ -16,6 +16,73 @@ pub enum HistorySetting {
     Disabled,
 }
 
+/// Default text-transformation model for the Dictate and Translate tasks.
+pub const DEFAULT_TRANSFORM_MODEL: &str = "gpt-5.4-nano";
+/// Default model for the Command task.
+pub const DEFAULT_COMMAND_MODEL: &str = "gpt-5.4-mini";
+
+/// Inference backend for an engine slot. Only `Openai` is functional in v0.1;
+/// `Local` is a reserved seam surfaced as a disabled "coming soon" option.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum EngineBackend {
+    #[default]
+    Openai,
+    Local,
+}
+
+/// Configuration for the Transcription engine slot. The model is an internal
+/// default and intentionally not user-selectable.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionEngineConfig {
+    pub backend: EngineBackend,
+}
+
+impl Default for TranscriptionEngineConfig {
+    fn default() -> Self {
+        Self {
+            backend: EngineBackend::Openai,
+        }
+    }
+}
+
+/// Configuration for the Transform engine slot (serves Dictate and Translate).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TransformEngineConfig {
+    pub backend: EngineBackend,
+    pub model: String,
+}
+
+impl Default for TransformEngineConfig {
+    fn default() -> Self {
+        Self {
+            backend: EngineBackend::Openai,
+            model: DEFAULT_TRANSFORM_MODEL.to_string(),
+        }
+    }
+}
+
+/// Configuration for the Command engine slot.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandEngineConfig {
+    pub backend: EngineBackend,
+    pub model: String,
+    pub web_grounding: bool,
+}
+
+impl Default for CommandEngineConfig {
+    fn default() -> Self {
+        Self {
+            backend: EngineBackend::Openai,
+            model: DEFAULT_COMMAND_MODEL.to_string(),
+            web_grounding: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -26,6 +93,12 @@ pub struct AppSettings {
     pub command_hotkey_label: String,
     pub microphone_device_name: Option<String>,
     pub history: HistorySetting,
+    #[serde(default)]
+    pub transcription: TranscriptionEngineConfig,
+    #[serde(default)]
+    pub transform: TransformEngineConfig,
+    #[serde(default)]
+    pub command: CommandEngineConfig,
 }
 
 impl Default for AppSettings {
@@ -38,6 +111,9 @@ impl Default for AppSettings {
             command_hotkey_label: "Shift+fn".to_string(),
             microphone_device_name: None,
             history: HistorySetting::Enabled,
+            transcription: TranscriptionEngineConfig::default(),
+            transform: TransformEngineConfig::default(),
+            command: CommandEngineConfig::default(),
         }
     }
 }
@@ -189,5 +265,33 @@ mod tests {
         assert_eq!(s.command_hotkey_label, "Shift+fn");
         assert_eq!(s.microphone_device_name, None);
         assert_eq!(s.history, HistorySetting::Enabled);
+    }
+
+    #[test]
+    fn engine_config_defaults() {
+        let s = AppSettings::default();
+        assert_eq!(s.transcription.backend, EngineBackend::Openai);
+        assert_eq!(s.transform.backend, EngineBackend::Openai);
+        assert_eq!(s.transform.model, DEFAULT_TRANSFORM_MODEL);
+        assert_eq!(s.command.backend, EngineBackend::Openai);
+        assert_eq!(s.command.model, DEFAULT_COMMAND_MODEL);
+        assert!(s.command.web_grounding, "web grounding defaults on");
+    }
+
+    #[test]
+    fn serde_fills_engine_config_when_missing() {
+        let json = r#"{
+            "defaultMode": "dictate",
+            "targetLanguage": "English",
+            "hotkeyLabel": "fn",
+            "translateHotkeyLabel": "Option+fn",
+            "commandHotkeyLabel": "Shift+fn",
+            "microphoneDeviceName": null,
+            "history": "enabled"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).expect("deserialize");
+        assert_eq!(settings.transform.backend, EngineBackend::Openai);
+        assert_eq!(settings.command.model, DEFAULT_COMMAND_MODEL);
+        assert!(settings.command.web_grounding);
     }
 }

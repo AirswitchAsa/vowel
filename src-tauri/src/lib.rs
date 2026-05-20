@@ -1,11 +1,11 @@
 pub mod app_shell;
 pub mod audio;
+pub mod engines;
 pub mod hotkey;
 pub mod output;
 pub mod pipeline;
 pub mod platform_macos;
 pub mod prompts;
-pub mod providers;
 pub mod settings;
 pub mod storage;
 

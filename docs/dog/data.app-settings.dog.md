@@ -13,7 +13,10 @@ Non-secret user configuration persisted locally by `#LocalConfig`.
 - `command_hotkey_label`: user-facing Command mode hotkey label; defaults to `Shift+fn`.
 - `microphone_device_name`: selected microphone name, or unset for auto-detect.
 - `history`: `enabled` or `disabled`; defaults to `enabled`.
+- `transcription`: Transcription engine slot configuration; see `&ProviderConfig`.
+- `transform`: Transform engine slot configuration for the Dictate and Translate tasks; see `&ProviderConfig`.
+- `command`: Command engine slot configuration, including the web-grounding flag; see `&ProviderConfig`.
 
 ## Notes
 
-`&AppSettings` must never contain API keys, raw transcripts, raw audio, selected text, clipboard text, provider responses, user-facing model selection, provider selection, or recording-behavior selection.
+`&AppSettings` must never contain API keys, raw transcripts, raw audio, selected text, clipboard text, provider responses, or recording-behavior selection. v0.1 does expose per-engine backend and model selection for the Transform and Command slots; the Transcription model stays internal and backends other than OpenAI are not yet functional.

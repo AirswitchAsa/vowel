@@ -235,6 +235,13 @@ select {
   border-color: var(--ink);
 }
 
+.vk-model-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .vk-shortcut-row {
   align-items: center;
   display: flex;

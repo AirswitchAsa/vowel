@@ -31,6 +31,8 @@
     "Korean",
   ];
 
+  const modelOptions = ["gpt-5.4-nano", "gpt-5.4-mini"];
+
   const fallbackSettings: AppSettings = {
     defaultMode: "dictate",
     targetLanguage: "English",
@@ -39,6 +41,9 @@
     commandHotkeyLabel: "Shift+fn",
     microphoneDeviceName: null,
     history: "enabled",
+    transcription: { backend: "openai" },
+    transform: { backend: "openai", model: "gpt-5.4-nano" },
+    command: { backend: "openai", model: "gpt-5.4-mini", webGrounding: true },
   };
 
   let settings = $state<AppSettings>(fallbackSettings);
@@ -827,10 +832,74 @@
               </div>
 
               <div class="vk-row">
-                <div class="vk-row__label">Model routing</div>
+                <div class="vk-row__label">Transcription</div>
                 <div class="vk-row__control">
-                  <span class="vk-value">Automatic</span>
-                  <div class="vk-row__hint">Vowel chooses low-cost defaults internally for v0.1.</div>
+                  <label class="vk-select-btn">
+                    <select class="vk-select" bind:value={settings.transcription.backend} aria-label="Transcription backend">
+                      <option value="openai">OpenAI</option>
+                      <option value="local" disabled>Local (coming soon)</option>
+                    </select>
+                  </label>
+                  <div class="vk-row__hint">Model is chosen internally for v0.1.</div>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Transform model</div>
+                <div class="vk-row__control">
+                  <div class="vk-model-row">
+                    <label class="vk-select-btn">
+                      <select class="vk-select" bind:value={settings.transform.backend} aria-label="Transform backend">
+                        <option value="openai">OpenAI</option>
+                        <option value="local" disabled>Local (coming soon)</option>
+                      </select>
+                    </label>
+                    <label class="vk-select-btn">
+                      <select class="vk-select" bind:value={settings.transform.model} aria-label="Transform model">
+                        {#each modelOptions as model}
+                          <option value={model}>{model}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  </div>
+                  <div class="vk-row__hint">Used for Dictate and Translate.</div>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Command model</div>
+                <div class="vk-row__control">
+                  <div class="vk-model-row">
+                    <label class="vk-select-btn">
+                      <select class="vk-select" bind:value={settings.command.backend} aria-label="Command backend">
+                        <option value="openai">OpenAI</option>
+                        <option value="local" disabled>Local (coming soon)</option>
+                      </select>
+                    </label>
+                    <label class="vk-select-btn">
+                      <select class="vk-select" bind:value={settings.command.model} aria-label="Command model">
+                        {#each modelOptions as model}
+                          <option value={model}>{model}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vk-row">
+                <div class="vk-row__label">Web grounding</div>
+                <div class="vk-row__control ds-toggle-row">
+                  <span class="ds-body">{settings.command.webGrounding ? "On" : "Off"}</span>
+                  <button
+                    class="ds-toggle"
+                    role="switch"
+                    aria-label="Web grounding"
+                    aria-checked={settings.command.webGrounding}
+                    type="button"
+                    onclick={() => (settings.command.webGrounding = !settings.command.webGrounding)}
+                  ></button>
+                  <div class="vk-row__hint">Lets Command search the web (OpenAI web search).</div>
                 </div>
               </div>
             </div>

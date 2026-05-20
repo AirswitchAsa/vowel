@@ -2,18 +2,15 @@
 
 ## Description
 
-Vendor-neutral provider request configuration consumed by `#ProviderGateway`.
+Per-slot engine configuration consumed by `#ProviderGateway`, embedded in `&AppSettings`.
 
 ## Fields
 
-- `provider_id`: stable provider identifier.
-- `capability_id`: provider capability such as transcription, transformation, translation, or command.
-- `model`: internal model name chosen by Vowel.
-- `api_key_ref`: reference into `#SecretStorage`.
-- `base_url`: optional provider endpoint override.
-- `timeout_seconds`: provider request timeout.
-- `temperature`: optional generation temperature for text transformation.
+- `transcription`: backend for the Transcription slot; its model is an internal default and not user-selectable.
+- `transform`: backend and model for the Transform slot, which serves the Dictate and Translate tasks.
+- `command`: backend, model, and web-grounding flag for the Command slot.
+- `backend`: inference backend for a slot, either `openai` or `local`.
 
 ## Notes
 
-`&ProviderConfig` keeps OpenAI replaceable without changing `#Pipeline`. Model names are internal defaults in v0.1, not user-facing settings.
+`&ProviderConfig` keeps engines swappable without changing `#Pipeline`. Only the OpenAI backend is functional in v0.1; `local` is a reserved seam surfaced as a disabled "coming soon" option. Credentials are resolved from `&SecretReference` at engine construction, so no shared API key is threaded through the pipeline. Model names remain internal defaults except for the Transform and Command slots, which v0.1 exposes to `@User`.

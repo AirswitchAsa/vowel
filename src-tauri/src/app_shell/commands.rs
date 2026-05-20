@@ -152,13 +152,7 @@ pub fn finish_and_process(
     set_pipeline_status(&app, PipelineStatus::Transcribing);
 
     let settings = state.settings.lock().map_err(|_| "settings lock")?.clone();
-    let api_key = state
-        .secret_store
-        .get_secret(&openai_secret_ref())
-        .ok()
-        .flatten();
-
-    pipeline::run_pipeline(app.clone(), recording_handle.path, mode, settings, api_key);
+    pipeline::run_pipeline(app.clone(), recording_handle.path, mode, settings);
 
     Ok(PipelineStatus::Transcribing)
 }

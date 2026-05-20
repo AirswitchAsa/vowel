@@ -2,18 +2,18 @@
 
 ## Description
 
-Vendor-neutral provider protocol boundary for transcription, text transformation, translation, and command execution.
+Engine boundary that turns audio into text and text into text through mode-blind, swappable engines.
 
 ## State
 
-`#ProviderGateway` consumes `&ProviderConfig` and `&SecretReference`.
+`#ProviderGateway` consumes per-slot engine configuration from `&ProviderConfig` and resolves `&SecretReference` credentials when an engine is constructed.
 
 ## Events
 
-- Sends `&Recording` to `@AIProvider` for transcription.
-- Sends transcripts and prompts to `@AIProvider` for dictation organization, translation, or command transformation.
+- Sends `&Recording` to `@AIProvider` through a transcription engine.
+- Sends a system prompt and user content to `@AIProvider` through a language engine.
 - Returns final text to `#Pipeline`.
 
 ## Notes
 
-OpenAI is the only v0.1 implementation. `#Pipeline` must depend on protocols such as Transcriber, Transformer, Translator, and CommandRunner rather than OpenAI-specific clients. Local provider placeholders may exist, but local inference is not part of v0.1 behavior.
+Two engine implementations — one transcription engine and one language engine — back three configured slots: Transcription, Transform (the Dictate and Translate tasks), and Command. Engines are mode-blind: `#Pipeline` selects the prompt, so task identity never leaks into an engine. Each slot has a backend of OpenAI or Local; only OpenAI is functional in v0.1, and the Local branch returns a clear "not available yet" error. The Command language engine carries a web-grounding capability fixed at construction; a failed grounded call surfaces as an ordinary transformation error with no non-grounded fallback.

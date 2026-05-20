@@ -17,8 +17,9 @@ Svelte settings and onboarding surface for configuring v0.1 voice input.
 - Lets `@User` record pill-chip shortcut combinations for primary and Command triggers.
 - Lets `@User` enable, disable, view a table for, or clear local history.
 - Lets `@User` enter an OpenAI API key from the Model section.
+- Lets `@User` pick the Transform and Command engine models, choose each slot's backend, and toggle Command web grounding.
 - Shows Keychain-backed API key entry placeholder for `!StoreAPIKey`.
 
 ## Notes
 
-`#SettingsUI` follows the local Spicadust design-system language: flat surfaces, compact rows, sidebar navigation, segmented controls, pill shortcut chips, rectangle switches, and quiet operational chrome. v0.1 must not expose a save button, model selection, provider selection, recording-behavior selection, output mode settings, or a recording overlay preview.
+`#SettingsUI` follows the local Spicadust design-system language: flat surfaces, compact rows, sidebar navigation, segmented controls, pill shortcut chips, rectangle switches, and quiet operational chrome. The Model section exposes per-slot engine backend and model selection; the Local backend appears as a disabled "coming soon" option and the Transcription model stays internal. v0.1 must not expose a save button, recording-behavior selection, output mode settings, or a recording overlay preview.
