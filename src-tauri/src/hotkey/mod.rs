@@ -1,9 +1,15 @@
+pub mod machine;
+
+use std::time::Instant;
+
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::app_shell::{tracing_or_print, AppState};
 use crate::pipeline;
 use crate::settings::AppMode;
+
+use machine::{HotkeyAction, HotkeyEvent};
 
 pub fn parse_shortcut_label(label: &str) -> Option<Shortcut> {
     let parts: Vec<&str> = label.split('+').map(|s| s.trim()).collect();
@@ -157,9 +163,12 @@ pub fn register_hotkey(app: &tauri::AppHandle, label: &str, mode: AppMode) -> bo
     };
 
     let sh = app.global_shortcut();
-    match sh.on_shortcut(shortcut, move |app, _sc, event| match event.state() {
-        ShortcutState::Pressed => pipeline::start_dictation_for_mode(app, mode),
-        ShortcutState::Released => pipeline::submit_active_recording(app),
+    match sh.on_shortcut(shortcut, move |app, _sc, event| {
+        let hotkey_event = match event.state() {
+            ShortcutState::Pressed => HotkeyEvent::KeyDown,
+            ShortcutState::Released => HotkeyEvent::KeyUp,
+        };
+        handle_hotkey_event(app, mode, hotkey_event);
     }) {
         Ok(_) => {
             tracing_or_print(&format!("Registered {:?} shortcut: {}", mode, label));
@@ -173,6 +182,39 @@ pub fn register_hotkey(app: &tauri::AppHandle, label: &str, mode: AppMode) -> bo
             false
         }
     }
+}
+
+/// Feed a raw key transition through this hotkey's hybrid hold/toggle machine
+/// and dispatch the resulting action.
+pub fn handle_hotkey_event(app: &tauri::AppHandle, mode: AppMode, event: HotkeyEvent) {
+    let action = {
+        let state = app.state::<AppState>();
+        let mut machines = match state.hotkey_machines.lock() {
+            Ok(machines) => machines,
+            Err(_) => return,
+        };
+        machines
+            .entry(mode)
+            .or_default()
+            .on_event(event, Instant::now())
+    };
+
+    match action {
+        HotkeyAction::None => {}
+        HotkeyAction::StartRecording => pipeline::start_dictation_for_mode(app, mode),
+        HotkeyAction::StopAndProcess => pipeline::submit_active_recording(app),
+    }
+}
+
+/// Force a hotkey's machine back to idle. Called by the max-duration watchdog
+/// so a missed key-up cannot wedge the machine.
+pub fn reset_machine(app: &tauri::AppHandle, mode: AppMode) {
+    let state = app.state::<AppState>();
+    let mut machines = match state.hotkey_machines.lock() {
+        Ok(machines) => machines,
+        Err(_) => return,
+    };
+    machines.entry(mode).or_default().reset();
 }
 
 /// Re-register all three mode hotkeys from current settings. Returns the names

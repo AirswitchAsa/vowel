@@ -1,13 +1,16 @@
 pub mod commands;
 pub mod tray;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
 use crate::audio::AudioRecorder;
+use crate::hotkey::machine::HotkeyMachine;
 use crate::pipeline::PipelineStatus;
 use crate::platform_macos::PermissionSnapshot;
 use crate::settings::{self, AppMode, AppSettings};
@@ -31,6 +34,11 @@ pub struct AppState {
     pub settings_dir: PathBuf,
     pub history_store: HistoryStore,
     pub secret_store: MacOsKeychainStore,
+    /// Per-hotkey hybrid hold/toggle state machines.
+    pub hotkey_machines: Mutex<HashMap<AppMode, HotkeyMachine>>,
+    /// Incremented on every recording start; lets the max-duration watchdog
+    /// tell its own recording apart from a later one.
+    pub recording_generation: AtomicU64,
 }
 
 impl AppState {
@@ -45,6 +53,8 @@ impl AppState {
             settings_dir: app_data_dir,
             history_store,
             secret_store: MacOsKeychainStore,
+            hotkey_machines: Mutex::new(HashMap::new()),
+            recording_generation: AtomicU64::new(0),
         })
     }
 }

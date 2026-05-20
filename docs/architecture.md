@@ -51,8 +51,11 @@ registration. Split into `app_shell::tray` (menu-bar menu) and
 ### hotkey
 
 Parses user-facing shortcut labels and registers global hotkeys through the
-Tauri global-shortcut plugin. Hotkey events drive `pipeline` recording
-orchestration; the module holds no provider or macOS implementation detail.
+Tauri global-shortcut plugin. A pure, OS-independent per-hotkey state machine
+turns raw key-down/key-up events into a hybrid hold/toggle gesture, and the
+resolved actions drive `pipeline` recording orchestration. A five-minute
+max-recording watchdog backs the machine so a missed key-up cannot strand a
+recording. The module holds no provider or macOS implementation detail.
 
 ### platform_macos
 

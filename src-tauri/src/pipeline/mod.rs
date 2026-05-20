@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -6,10 +8,14 @@ use tauri::{Emitter, Manager};
 use crate::app_shell::{emit_pipeline_error, set_pipeline_status, tracing_or_print, AppState};
 use crate::audio::AudioRecorder;
 use crate::engines::{self, LanguageRequest};
+use crate::hotkey;
 use crate::output::{self, OutputRequest};
 use crate::prompts;
 use crate::settings::{AppMode, AppSettings, HistorySetting};
 use crate::storage::HistoryEntry;
+
+/// Safety cap so a missed key-up cannot leave a hotkey recording forever.
+const MAX_RECORDING_DURATION: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -89,7 +95,9 @@ pub fn start_dictation_for_mode(app: &tauri::AppHandle, mode: AppMode) {
             *recording = Some(recorder);
             drop(recording);
 
+            let generation = state.recording_generation.fetch_add(1, Ordering::SeqCst) + 1;
             set_pipeline_status(app, PipelineStatus::Recording);
+            spawn_recording_watchdog(app.clone(), mode, generation);
         }
         Err(e) => {
             drop(recording);
@@ -104,6 +112,28 @@ pub fn start_dictation_for_mode(app: &tauri::AppHandle, mode: AppMode) {
             emit_pipeline_error(app, msg);
         }
     }
+}
+
+/// After `MAX_RECORDING_DURATION`, force-submit a recording that is still
+/// running under the same generation — the signature of a missed key-up.
+fn spawn_recording_watchdog(app: tauri::AppHandle, mode: AppMode, generation: u64) {
+    std::thread::spawn(move || {
+        std::thread::sleep(MAX_RECORDING_DURATION);
+
+        let state = app.state::<AppState>();
+        let still_recording = state.recording_generation.load(Ordering::SeqCst) == generation
+            && state
+                .recording
+                .lock()
+                .map(|recording| recording.is_some())
+                .unwrap_or(false);
+
+        if still_recording {
+            tracing_or_print("Max recording duration reached; auto-submitting recording.");
+            hotkey::reset_machine(&app, mode);
+            submit_active_recording(&app);
+        }
+    });
 }
 
 /// Stop the active hotkey recording and hand it to the transcription pipeline.
