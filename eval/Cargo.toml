@@ -1,0 +1,19 @@
+[package]
+name = "vowel-eval"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Live OpenAI API test and evaluation harness for Vowel."
+
+# Standalone: deliberately not a member of any workspace, and it does not depend
+# on the Tauri app crate, so building it never pulls the GUI dependency tree.
+[workspace]
+
+[[bin]]
+name = "vowel-eval"
+path = "src/main.rs"
+
+[dependencies]
+reqwest = { version = "0.12", features = ["json", "multipart", "blocking", "rustls-tls"], default-features = false }
+serde_json = "1"
+keyring = "3"

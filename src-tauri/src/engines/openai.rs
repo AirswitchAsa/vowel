@@ -1,7 +1,7 @@
 use crate::engines::{LanguageEngine, LanguageRequest, TranscriptionEngine};
 
 const OPENAI_AUDIO_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
-const OPENAI_CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
+const OPENAI_RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
 const REQUEST_TIMEOUT_SECONDS: u64 = 60;
 
 fn http_client() -> Result<reqwest::blocking::Client, String> {
@@ -77,8 +77,9 @@ impl TranscriptionEngine for OpenAiTranscriptionEngine {
     }
 }
 
-/// OpenAI-backed language engine. Web grounding (OpenAI web search) is fixed at
-/// construction; a grounded request that fails surfaces as an ordinary
+/// OpenAI-backed language engine, built on the Responses API. Web grounding is
+/// fixed at construction: when enabled, the request carries the hosted
+/// `web_search` tool. A grounded request that fails surfaces as an ordinary
 /// transformation error with no non-grounded fallback.
 pub struct OpenAiLanguageEngine {
     api_key: String,
@@ -96,25 +97,52 @@ impl OpenAiLanguageEngine {
     }
 }
 
+/// Pull the assistant's text out of a Responses API result: prefer the
+/// convenience `output_text`, then fall back to walking the `output` array.
+fn extract_output_text(json: &serde_json::Value) -> Option<String> {
+    if let Some(text) = json["output_text"].as_str() {
+        let text = text.trim();
+        if !text.is_empty() {
+            return Some(text.to_string());
+        }
+    }
+
+    let mut collected = String::new();
+    for item in json["output"].as_array()? {
+        if item["type"].as_str() != Some("message") {
+            continue;
+        }
+        if let Some(content) = item["content"].as_array() {
+            for chunk in content {
+                if chunk["type"].as_str() == Some("output_text") {
+                    if let Some(text) = chunk["text"].as_str() {
+                        collected.push_str(text);
+                    }
+                }
+            }
+        }
+    }
+
+    let collected = collected.trim().to_string();
+    (!collected.is_empty()).then_some(collected)
+}
+
 impl LanguageEngine for OpenAiLanguageEngine {
     fn transform(&self, request: &LanguageRequest) -> Result<String, String> {
         let client = http_client()?;
 
         let mut body = serde_json::json!({
             "model": self.model,
-            "messages": [
-                { "role": "system", "content": request.system_prompt },
-                { "role": "user", "content": request.user_content }
-            ],
-            "max_completion_tokens": 4096
+            "instructions": request.system_prompt,
+            "input": request.user_content,
         });
 
         if self.web_grounding {
-            body["web_search_options"] = serde_json::json!({});
+            body["tools"] = serde_json::json!([{ "type": "web_search" }]);
         }
 
         let response = client
-            .post(OPENAI_CHAT_URL)
+            .post(OPENAI_RESPONSES_URL)
             .bearer_auth(&self.api_key)
             .json(&body)
             .send()
@@ -136,12 +164,7 @@ impl LanguageEngine for OpenAiLanguageEngine {
         let json: serde_json::Value = serde_json::from_str(&body_text)
             .map_err(|e| format!("Failed to parse response: {}", e))?;
 
-        let text = json["choices"][0]["message"]["content"]
-            .as_str()
-            .ok_or_else(|| format!("Unexpected response format: {}", body_text))?
-            .trim()
-            .to_string();
-
-        Ok(text)
+        extract_output_text(&json)
+            .ok_or_else(|| format!("Unexpected response format: {}", body_text))
     }
 }
