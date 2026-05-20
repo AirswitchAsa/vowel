@@ -12,3 +12,6 @@ vite.config.ts.timestamp-*
 # Eval harness
 /eval/target
 /eval/fixtures/audio
+
+# Local agent state
+.claude/

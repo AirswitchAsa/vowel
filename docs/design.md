@@ -1,25 +1,13 @@
 # Design
 
-Vowel should look and feel like a sibling of the apps in:
+Vowel uses a flat, operational visual language: flat surfaces, hairline borders,
+restrained type, pill controls, circular icon buttons, and semantic color roles.
 
-```text
-/Users/punny/Repositories/apps
-```
+## Design Tokens
 
-The primary reference is:
-
-```text
-/Users/punny/Repositories/apps/packages/design-system
-```
-
-## Local Interpretation
-
-The design system is CSS-first, with flat surfaces, hairline borders, restrained
-type, pill controls, circular icon buttons, and semantic color roles mapped from
-the Nihon palette.
-
-Vowel vendors a small local subset in `src/lib/design-system.css` so the repo
-can build without a private local package dependency.
+The design system is CSS-first. Vowel vendors a small, self-contained subset of
+tokens and primitives in `src/lib/design-system.css`, so the repository builds
+with no external or private design dependency.
 
 ## Vowel UI Principles
 
@@ -38,14 +26,11 @@ can build without a private local package dependency.
 ## Primary Surfaces
 
 - Settings window: App, History, and Model sections in the left sidebar.
-- App section: mode, target language, hotkeys, permissions, and update trigger.
+- App section: a setup Status panel, mode, target language, microphone, hotkeys, and permissions.
 - History section: local history setting, storage status, history table, and clear-history affordance.
-- Model section: OpenAI API key and automatic model routing.
-- Onboarding checklist: key, microphone permission, accessibility permission,
-  hotkey, test dictation.
-- Recording overlay: deferred until the core settings and menu bar surfaces settle.
+- Model section: OpenAI API key, per-slot engine backend and model selection, and a Command web-grounding toggle.
+- Recording overlay: a small always-on-top status pill shown during a hotkey-driven request.
 - Menu bar status: idle, recording, processing, error.
-- History view: local recent outputs with clear/delete controls.
 
 ## Accent
 

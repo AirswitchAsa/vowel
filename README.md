@@ -58,26 +58,22 @@ VS Code can launch the web UI preview with **Run and Debug -> Preview Vowel UI**
 ## Repository Layout
 
 ```text
-docs/
-  architecture.md
-  dog/
-  design.md
-  privacy.md
-  product.md
+docs/              architecture, DOG specs, design, privacy, product notes
+eval/              standalone OpenAI API test and evaluation harness
+src/               Svelte + TypeScript frontend (lib/, routes/)
+static/            static assets, including the recording-overlay window
 src-tauri/
   src/
-    app_shell/
-    platform_macos/
-    audio/
-    providers/
-    pipeline/
-    prompts/
-    storage/
-    settings/
-    output/
-src/
-  lib/
-  routes/
+    app_shell/       app lifecycle, menu-bar tray, Tauri command handlers
+    audio/           microphone recording
+    engines/         transcription and language engine traits, OpenAI impls
+    hotkey/          shortcut parsing, hold/toggle state machine, fn capture
+    output/          clipboard-restoring paste insertion
+    pipeline/        mode-specific orchestration
+    platform_macos/  macOS permissions, clipboard, paste, selected text
+    prompts/         versioned system prompts
+    settings/        user settings and defaults
+    storage/         local config, history, Keychain secret references
 ```
 
 ## DOG Specs
@@ -93,30 +89,38 @@ uvx --from dog-cli dog get "!HoldToTalkDictation" -p docs/dog
 uvx --from dog-cli dog lint docs
 ```
 
-## Design System
+## Evaluation
 
-Vowel follows the local Spicadust design-system language from:
+`eval/` is a standalone Rust harness that exercises the live OpenAI endpoints
+Vowel uses and scores them — word error rate for transcription and an
+LLM-as-judge rubric for transform and command quality:
 
-```text
-/Users/punny/Repositories/apps/packages/design-system
+```bash
+cd eval
+OPENAI_API_KEY=sk-... cargo run
 ```
 
-The app vendors a small CSS subset for now so the open-source repo remains
-self-contained. See [docs/design.md](docs/design.md).
+## Design System
 
-## Current Limitations
+Vowel vendors its design tokens and primitives as a small, self-contained CSS
+subset in `src/lib/design-system.css`, so the repository builds with no external
+or private design dependency. See [docs/design.md](docs/design.md).
 
-This is a scaffold. The UI and Rust modules establish boundaries, but the
-recording, OpenAI requests, Keychain calls, hotkey handling, selected-text
-capture, local history storage, and paste simulation are milestone stubs.
+## Status
+
+The v0.1 feature set is implemented: Dictate, Translate, and Command modes; the
+recording pipeline; OpenAI transcription and transformation; Keychain-backed key
+storage; the global hotkey including bare `fn` capture; selected-text capture;
+clipboard-restoring paste; local history; the menu-bar tray; and the recording
+overlay.
+
+Vowel is macOS-only and targets macOS 14+. It is covered by the test suite, a
+release bundle build, and a live evaluation run against the OpenAI API; broad
+on-device testing is still ongoing.
 
 ## Roadmap
 
-1. Settings persistence, local history storage, and Keychain-backed OpenAI key storage
-2. Hold-to-talk global hotkey and command hotkey
-3. Microphone permission flow and audio recording
-4. OpenAI transcription behind the provider protocol
-5. Dictation auto-organization and clipboard-restoring paste
-6. Translate mode with common target language list
-7. Command mode with selected-text replacement
-8. Onboarding, packaging, and release signing
+- Local, on-device transcription and language models behind the existing engine
+  backend seam
+- Windows support behind the `platform_macos` boundary
+- Packaging, code signing, and notarized releases
