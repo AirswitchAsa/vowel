@@ -1,25 +1,23 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import {
-    ArrowUp,
     Clipboard,
     Command,
-    Copy,
     History,
     Keyboard,
     KeyRound,
     Languages,
-    LoaderCircle,
     Mic,
     Play,
     Settings,
     Square,
-    Trash2,
     Type,
   } from "@lucide/svelte";
-  import type { AppSettings, BootstrapState, PermissionSnapshot, PipelineStatus, TargetLanguage } from "$lib/types";
+  import type { ApiKeyStatus, AppMode, AppSettings, AudioInputDevice, BootstrapState, HistoryEntry, PermissionSnapshot, PipelineResult, PipelineStatus, TargetLanguage } from "$lib/types";
 
   type SettingsSection = "app" | "history" | "model";
+  type PermissionPane = "microphone" | "accessibility" | "inputMonitoring";
 
   const targetLanguages: TargetLanguage[] = [
     "English",
@@ -39,6 +37,7 @@
     hotkeyLabel: "fn",
     translateHotkeyLabel: "Option+fn",
     commandHotkeyLabel: "Shift+fn",
+    microphoneDeviceName: null,
     history: "enabled",
   };
 
@@ -52,18 +51,13 @@
   let error = $state("");
   let runningInTauri = $state(false);
 
-  let waveHeights = $state<number[]>([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
-  let audioCtx: AudioContext | null = null;
-  let analyserNode: AnalyserNode | null = null;
-  let audioStream: MediaStream | null = null;
-  let waveFrame: number | null = null;
+  let apiKeyEditing = $state(false);
+  let apiKeyValue = $state("");
+  let apiKeyPlaceholder = $state("Stored in macOS Keychain");
+  let historyEntries = $state<HistoryEntry[]>([]);
+  let historyLoading = $state(false);
+  let audioInputDevices = $state<AudioInputDevice[]>([]);
 
-  const waveBars = 11;
-
-  let resultText = $state("");
-  let showResult = $state(false);
-
-  const settingsSnapshot = $derived(JSON.stringify(settings));
   const sectionTitle = $derived(
     activeSection === "app" ? "App" : activeSection === "history" ? "History" : "Model",
   );
@@ -71,6 +65,8 @@
   const allPermissionsReady = $derived(
     permissions.microphone === "granted" && permissions.accessibility === "granted",
   );
+
+  const microphoneLabel = $derived(settings.microphoneDeviceName ?? "Auto-detect");
 
   const statusDot = $derived(
     status === "recording" ? "recording"
@@ -85,7 +81,7 @@
           : (apiKeyConfigured ? "Pending permissions" : "Pending"))
       : status === "recording"
         ? "Recording"
-        : status === "transcribing"
+      : status === "transcribing"
           ? "Transcribing"
           : status === "transforming"
             ? "Transforming"
@@ -107,6 +103,9 @@
       status = bootstrap.status;
       permissions = bootstrap.permissions;
       apiKeyConfigured = bootstrap.apiKeyConfigured ?? false;
+      await loadApiKey();
+      await loadHistory();
+      await loadAudioInputDevices();
     } catch (cause) {
       error = readableError(cause);
     } finally {
@@ -119,6 +118,7 @@
     try {
       if (runningInTauri) {
         await invoke<AppSettings>("save_settings", { settings: nextSettings });
+        await invoke<string[]>("register_shortcuts_command");
       }
     } catch (cause) {
       error = readableError(cause);
@@ -129,6 +129,11 @@
     error = "";
     if (status === "recording") {
       await submitRecording();
+      return;
+    }
+    if (runningInTauri && permissions.microphone !== "granted") {
+      await openPermissionSettings("microphone");
+      error = "Microphone permission is required before recording.";
       return;
     }
     try {
@@ -143,32 +148,27 @@
   }
 
   async function submitRecording() {
-    stopAudioCapture();
+    error = "";
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("stop_test_dictation");
+        status = await invoke<PipelineStatus>("finish_and_process", { mode: settings.defaultMode });
       } else {
         status = "transcribing";
+        await delay(1000);
+        status = "transforming";
+        await delay(700);
+        status = "idle";
       }
     } catch (cause) {
       error = readableError(cause);
-      return;
+      status = "idle";
     }
-
-    await delay(1000);
-    status = "transforming";
-    await delay(700);
-    resultText =
-      "This is a simulated output. In production, Vowel will show the actual transcribed and polished text here, ready to copy and paste wherever you need it.";
-    showResult = true;
-    status = "idle";
   }
 
   async function cancelRecording() {
-    stopAudioCapture();
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("stop_test_dictation");
+        status = await invoke<PipelineStatus>("cancel_test_dictation");
       } else {
         status = "idle";
       }
@@ -177,65 +177,116 @@
     }
   }
 
-  function copyResult() {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(resultText);
+  async function refreshPermissions() {
+    if (!runningInTauri) return;
+    error = "";
+    try {
+      permissions = await invoke<PermissionSnapshot>("check_permissions");
+    } catch (cause) {
+      error = readableError(cause);
     }
-    showResult = false;
-    resultText = "";
   }
 
-  function dismissResult() {
-    showResult = false;
-    resultText = "";
+  async function openPermissionSettings(pane: PermissionPane) {
+    if (!runningInTauri) return;
+    error = "";
+    try {
+      await invoke("open_permission_settings", { pane });
+    } catch (cause) {
+      error = readableError(cause);
+    }
+  }
+
+  async function loadApiKey() {
+    if (!runningInTauri) return;
+    try {
+      const saved = await invoke<ApiKeyStatus>("get_api_key_status", { providerId: "openai" });
+      apiKeyConfigured = saved.configured;
+      if (saved.configured && saved.lastFour) {
+        apiKeyPlaceholder = "••••••••••••" + saved.lastFour;
+      } else {
+        apiKeyPlaceholder = "No API key set";
+      }
+    } catch {
+      apiKeyPlaceholder = "Keychain unavailable";
+    }
+  }
+
+  async function saveApiKey() {
+    if (!runningInTauri || !apiKeyValue.trim()) return;
+    error = "";
+    try {
+      await invoke("set_api_key", { providerId: "openai", value: apiKeyValue.trim() });
+      apiKeyConfigured = true;
+      apiKeyPlaceholder = "••••••••••••" + apiKeyValue.trim().slice(-4);
+      apiKeyValue = "";
+      apiKeyEditing = false;
+    } catch (cause) {
+      error = readableError(cause);
+    }
+  }
+
+  async function removeApiKey() {
+    if (!runningInTauri) return;
+    error = "";
+    try {
+      await invoke("delete_api_key", { providerId: "openai" });
+      apiKeyConfigured = false;
+      apiKeyPlaceholder = "No API key set";
+      apiKeyEditing = false;
+    } catch (cause) {
+      error = readableError(cause);
+    }
+  }
+
+  async function loadHistory() {
+    if (!runningInTauri || settings.history !== "enabled") return;
+    historyLoading = true;
+    try {
+      historyEntries = await invoke<HistoryEntry[]>("get_history");
+    } catch (cause) {
+      error = readableError(cause);
+    } finally {
+      historyLoading = false;
+    }
+  }
+
+  async function clearHistoryEntries() {
+    if (!runningInTauri) return;
+    error = "";
+    try {
+      await invoke("clear_history");
+      historyEntries = [];
+    } catch (cause) {
+      error = readableError(cause);
+    }
+  }
+
+  async function loadAudioInputDevices() {
+    if (!runningInTauri) return;
+    try {
+      audioInputDevices = await invoke<AudioInputDevice[]>("list_audio_input_devices");
+    } catch {
+      audioInputDevices = [];
+    }
+  }
+
+  function formatHistoryTime(iso: string) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function modeLabel(mode: AppMode) {
+    return mode === "dictate" ? "Dictate" : mode === "translate" ? "Translate" : "Command";
+  }
+
+  function truncateText(text: string, max: number) {
+    text = text.replace(/\s+/g, " ");
+    return text.length > max ? text.slice(0, max) + "…" : text;
   }
 
   function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  async function startAudioCapture() {
-    stopAudioCapture();
-    try {
-      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioCtx = new AudioContext();
-      analyserNode = audioCtx.createAnalyser();
-      analyserNode.fftSize = 64;
-      analyserNode.smoothingTimeConstant = 0.4;
-      const source = audioCtx.createMediaStreamSource(audioStream);
-      source.connect(analyserNode);
-
-      const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
-
-      const tick = () => {
-        if (!analyserNode) return;
-        analyserNode.getByteFrequencyData(dataArray);
-        waveHeights = Array.from(dataArray.slice(0, waveBars)).map(
-          (v) => Math.max(3, (v / 255) * 22),
-        );
-        waveFrame = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch {
-      // mic not available — keep CSS animation fallback
-    }
-  }
-
-  function stopAudioCapture() {
-    if (waveFrame !== null) {
-      cancelAnimationFrame(waveFrame);
-      waveFrame = null;
-    }
-    if (audioCtx) {
-      audioCtx.close();
-      audioCtx = null;
-      analyserNode = null;
-    }
-    if (audioStream) {
-      audioStream.getTracks().forEach((t) => t.stop());
-      audioStream = null;
-    }
-    waveHeights = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
   }
 
   function readableError(cause: unknown) {
@@ -291,11 +342,20 @@
   });
 
   $effect(() => {
+    if (activeSection === "history" && settings.history === "enabled") {
+      loadHistory();
+    } else if (settings.history === "disabled") {
+      historyEntries = [];
+    }
+  });
+
+
+  $effect(() => {
     if (loading || !runningInTauri) return;
 
-    const nextSettings = JSON.parse(settingsSnapshot) as AppSettings;
+    const snapshot = structuredClone(settings);
     const timeout = window.setTimeout(() => {
-      void persistSettings(nextSettings);
+      void persistSettings(snapshot);
     }, 120);
 
     return () => window.clearTimeout(timeout);
@@ -338,16 +398,14 @@
   });
 
   $effect(() => {
-    const isActive = status === "recording" || status === "transcribing" || status === "transforming" || showResult;
+    const isActive = status === "recording" || status === "transcribing" || status === "transforming" || status === "pasting";
     if (!isActive || typeof window === "undefined") return;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        if (showResult) {
-          dismissResult();
-        } else if (status === "recording") {
+        if (status === "recording") {
           void cancelRecording();
         }
       }
@@ -357,12 +415,35 @@
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
+  let tauriUnlistens: (() => void)[] = [];
+
   $effect(() => {
-    if (status === "recording") {
-      void startAudioCapture();
-    } else {
-      stopAudioCapture();
-    }
+    if (!runningInTauri) return;
+
+    (async () => {
+      const unlistenStatus = await listen<PipelineStatus>("pipeline-status", (event) => {
+        status = event.payload;
+      });
+      const unlistenResult = await listen<PipelineResult>("pipeline-result", async (event) => {
+        if (activeSection === "history" && settings.history === "enabled") {
+          await loadHistory();
+        }
+      });
+      const unlistenError = await listen<string>("pipeline-error", (event) => {
+        error = event.payload;
+        status = "error";
+      });
+      const unlistenSettings = await listen<AppSettings>("settings-updated", async (event) => {
+        settings = event.payload;
+        await loadAudioInputDevices();
+      });
+      tauriUnlistens = [unlistenStatus, unlistenResult, unlistenError, unlistenSettings];
+    })();
+
+    return () => {
+      tauriUnlistens.forEach((fn) => fn());
+      tauriUnlistens = [];
+    };
   });
 </script>
 
@@ -487,9 +568,15 @@
               </div>
 
               <div class="vk-row">
-                <div class="vk-row__label">Recording</div>
+                <div class="vk-row__label">Microphone</div>
                 <div class="vk-row__control">
-                  <span class="vk-value">Hold and toggle triggers are both supported</span>
+                  <span class="vk-value">{microphoneLabel}</span>
+                  <div class="vk-row__hint">
+                    Choose a different input from the menu bar tray.
+                    {#if audioInputDevices.length > 0}
+                      {audioInputDevices.length} input{audioInputDevices.length === 1 ? "" : "s"} detected.
+                    {/if}
+                  </div>
                 </div>
               </div>
             </div>
@@ -574,7 +661,7 @@
             </div>
             <div class="vk-section__body">
               <div class="vk-permission-list">
-                <div class="vk-permission">
+                <button class="vk-permission" type="button" onclick={() => openPermissionSettings("microphone")}>
                   <span class="vk-permission__icon"><Mic size={16} /></span>
                   <div>
                     <div class="vk-permission__label">Microphone</div>
@@ -582,11 +669,13 @@
                   </div>
                   {#if permissions.microphone === "granted"}
                     <span class="ds-tag ds-tag--set">granted</span>
+                  {:else if permissions.microphone === "denied"}
+                    <span class="ds-tag ds-tag--denied">denied</span>
                   {:else}
                     <span class="ds-tag ds-tag--pending">pending</span>
                   {/if}
-                </div>
-                <div class="vk-permission">
+                </button>
+                <button class="vk-permission" type="button" onclick={() => openPermissionSettings("accessibility")}>
                   <span class="vk-permission__icon"><Clipboard size={16} /></span>
                   <div>
                     <div class="vk-permission__label">Accessibility</div>
@@ -594,10 +683,12 @@
                   </div>
                   {#if permissions.accessibility === "granted"}
                     <span class="ds-tag ds-tag--set">granted</span>
+                  {:else if permissions.accessibility === "denied"}
+                    <span class="ds-tag ds-tag--denied">denied</span>
                   {:else}
                     <span class="ds-tag ds-tag--pending">pending</span>
                   {/if}
-                </div>
+                </button>
                 <div class="vk-permission">
                   <span class="vk-permission__icon"><Keyboard size={16} /></span>
                   <div>
@@ -607,23 +698,8 @@
                   <span class="ds-tag ds-tag--set">set</span>
                 </div>
               </div>
-            </div>
-          </section>
-
-          <section class="vk-section" aria-labelledby="updates-heading">
-            <div class="vk-section__head">
-              <span class="ds-spec">04 / app</span>
-              <h2 id="updates-heading" class="vk-section__title">Updates</h2>
-            </div>
-            <div class="vk-section__body">
-              <div class="vk-row">
-                <div class="vk-row__label">Version</div>
-                <div class="vk-row__control">
-                  <span class="vk-value">0.1.0</span>
-                </div>
-              </div>
               <div class="vk-actions">
-                <button class="ds-btn ds-btn--sm" type="button" disabled>Check for updates</button>
+                <button class="ds-btn ds-btn--sm" type="button" onclick={refreshPermissions}>Verify permissions</button>
               </div>
             </div>
           </section>
@@ -671,13 +747,34 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr>
-                        <td colspan="3" style="text-align: center">No history yet</td>
-                      </tr>
+                      {#if historyLoading}
+                        <tr>
+                          <td colspan="3" style="text-align: center">Loading…</td>
+                        </tr>
+                      {:else if historyEntries.length === 0}
+                        <tr>
+                          <td colspan="3" style="text-align: center">No history yet</td>
+                        </tr>
+                      {:else}
+                        {#each historyEntries as entry}
+                          <tr>
+                            <td>{formatHistoryTime(entry.createdAt)}</td>
+                            <td>
+                              <span class="ds-tag ds-tag--system">{modeLabel(entry.mode)}</span>
+                            </td>
+                            <td title={entry.finalText}>{truncateText(entry.finalText, 60)}</td>
+                          </tr>
+                        {/each}
+                      {/if}
                     </tbody>
                   </table>
                   <div class="vk-history-actions">
-                    <button class="ds-btn ds-btn--sm" type="button" disabled>Clear history</button>
+                    <button
+                      class="ds-btn ds-btn--sm"
+                      type="button"
+                      onclick={clearHistoryEntries}
+                      disabled={historyEntries.length === 0}
+                    >Clear history</button>
                   </div>
                 </div>
               </div>
@@ -696,10 +793,36 @@
               <div class="vk-row">
                 <div class="vk-row__label">API key</div>
                 <div class="vk-row__control">
-                  <label class="ds-field">
-                    <KeyRound size={14} />
-                    <input class="ds-input" type="text" value="" placeholder="Stored in macOS Keychain" />
-                  </label>
+                  {#if apiKeyEditing}
+                    <label class="ds-field ds-field--pill">
+                      <input
+                        class="ds-input"
+                        type="password"
+                        bind:value={apiKeyValue}
+                        placeholder="sk-…"
+                      />
+                    </label>
+                    <div class="vk-api-actions">
+                      <button class="ds-btn ds-btn--action ds-btn--sm" type="button" onclick={saveApiKey} disabled={!apiKeyValue.trim()}>
+                        Save
+                      </button>
+                      <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" onclick={() => { apiKeyEditing = false; apiKeyValue = ""; }}>
+                        Cancel
+                      </button>
+                    </div>
+                  {:else}
+                    <label class="ds-field ds-field--pill">
+                      <KeyRound size={14} />
+                      <input class="ds-input" type="text" value="" placeholder={apiKeyPlaceholder} onfocus={() => { apiKeyEditing = true; }} readonly />
+                    </label>
+                    <div class="vk-api-actions">
+                      {#if apiKeyConfigured}
+                        <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" onclick={removeApiKey}>
+                          Remove
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               </div>
 
@@ -717,52 +840,4 @@
     </div>
   </section>
 
-  {#if status !== "idle" && status !== "error"}
-    {@const processing = status !== "recording"}
-    <div class="vk-overlay" class:vk-overlay--processing={processing}>
-      <button
-        class="vk-overlay__cancel"
-        onclick={cancelRecording}
-        disabled={processing}
-        aria-label="Cancel recording"
-      >
-        <Trash2 size={14} />
-      </button>
-      <div class="vk-overlay__center">
-        <div class="vk-overlay__wave" style="visibility: {processing ? 'hidden' : 'visible'}">
-          {#each waveHeights as height}
-            <span class="vk-wave-bar" style="height: {height}px"></span>
-          {/each}
-        </div>
-        <span class="vk-overlay__label" style="visibility: {processing ? 'visible' : 'hidden'}">{statusLabel}</span>
-      </div>
-      <button
-        class="vk-overlay__submit"
-        onclick={submitRecording}
-        disabled={processing}
-        aria-label="Stop recording"
-      >
-        {#if processing}
-          <LoaderCircle size={14} />
-        {:else}
-          <ArrowUp size={14} />
-        {/if}
-      </button>
-    </div>
-  {/if}
-
-  {#if showResult}
-    <div class="vk-result">
-      <div class="vk-result__scroll">
-        <p class="vk-result__text">{resultText}</p>
-      </div>
-      <div class="vk-result__actions">
-        <button class="ds-btn ds-btn--ink ds-btn--sm" onclick={copyResult}>
-          <Copy size={12} />
-          Copy
-        </button>
-        <span class="vk-result__hint">or Esc to dismiss</span>
-      </div>
-    </div>
-  {/if}
 </main>

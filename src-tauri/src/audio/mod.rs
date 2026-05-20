@@ -1,18 +1,212 @@
-use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RecordingDescriptor {
-    pub path: String,
-    pub duration_ms: u64,
-    pub mime_type: String,
+pub struct AudioInputDevice {
+    pub name: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum RecordingLifecycle {
-    Idle,
-    Armed,
-    Recording,
-    Finalizing,
+#[derive(Debug, Clone)]
+pub struct RecordingHandle {
+    pub started_at: Instant,
+    pub path: PathBuf,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
+impl RecordingHandle {
+    pub fn duration(&self) -> Duration {
+        self.started_at.elapsed()
+    }
+}
+
+struct WavWriteGuard {
+    writer: Option<hound::WavWriter<BufWriter<File>>>,
+}
+
+impl WavWriteGuard {
+    fn new(writer: hound::WavWriter<BufWriter<File>>) -> Self {
+        Self {
+            writer: Some(writer),
+        }
+    }
+
+    fn write_i16(&mut self, sample: i16) {
+        if let Some(ref mut w) = self.writer {
+            let _ = w.write_sample(sample);
+        }
+    }
+}
+
+impl Drop for WavWriteGuard {
+    fn drop(&mut self) {
+        if let Some(w) = self.writer.take() {
+            let _ = w.finalize();
+        }
+    }
+}
+
+pub struct AudioRecorder {
+    pub handle: RecordingHandle,
+    stream: StreamWrapper,
+}
+
+#[allow(dead_code)]
+struct StreamWrapper(cpal::Stream);
+
+unsafe impl Send for StreamWrapper {}
+unsafe impl Sync for StreamWrapper {}
+
+impl AudioRecorder {
+    pub fn start() -> Result<Self, String> {
+        Self::start_with_device(None)
+    }
+
+    pub fn start_with_device(device_name: Option<&str>) -> Result<Self, String> {
+        let host = cpal::default_host();
+        let device = match device_name {
+            Some(name) => input_device_by_name(&host, name)?
+                .ok_or_else(|| format!("Selected microphone '{}' is not available", name))?,
+            None => host
+                .default_input_device()
+                .ok_or_else(|| "No audio input device found".to_string())?,
+        };
+
+        let config = device
+            .default_input_config()
+            .map_err(|e| format!("Failed to get input config: {}", e))?;
+
+        let sample_rate = config.sample_rate().0;
+        let channels = config.channels();
+
+        let tmp_dir = std::env::temp_dir();
+        let path = tmp_dir.join(format!(
+            "vowel_recording_{}_{}.wav",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+
+        let spec = hound::WavSpec {
+            channels,
+            sample_rate,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+
+        let writer = hound::WavWriter::create(&path, spec)
+            .map_err(|e| format!("Failed to create WAV file: {}", e))?;
+
+        let writer = Arc::new(Mutex::new(WavWriteGuard::new(writer)));
+        let writer_clone = writer.clone();
+
+        let err_fn = move |err| {
+            eprintln!("audio capture error: {}", err);
+        };
+
+        let stream = match config.sample_format() {
+            cpal::SampleFormat::F32 => device
+                .build_input_stream(
+                    &config.into(),
+                    move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                        let mut guard = writer_clone.lock().unwrap();
+                        for &sample in data {
+                            let s = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+                            guard.write_i16(s);
+                        }
+                    },
+                    err_fn,
+                    None,
+                )
+                .map_err(|e| format!("Failed to build audio stream: {}", e))?,
+            cpal::SampleFormat::I16 => device
+                .build_input_stream(
+                    &config.into(),
+                    move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                        let mut guard = writer_clone.lock().unwrap();
+                        for &sample in data {
+                            guard.write_i16(sample);
+                        }
+                    },
+                    err_fn,
+                    None,
+                )
+                .map_err(|e| format!("Failed to build audio stream: {}", e))?,
+            _ => {
+                return Err(format!(
+                    "Unsupported sample format: {:?}",
+                    config.sample_format()
+                ))
+            }
+        };
+
+        stream
+            .play()
+            .map_err(|e| format!("Failed to start audio stream: {}", e))?;
+
+        let handle = RecordingHandle {
+            started_at: Instant::now(),
+            path,
+            sample_rate,
+            channels,
+        };
+
+        Ok(Self {
+            handle,
+            stream: StreamWrapper(stream),
+        })
+    }
+
+    pub fn stop(self) -> RecordingHandle {
+        drop(self.stream);
+        self.handle
+    }
+}
+
+fn input_device_by_name(host: &cpal::Host, name: &str) -> Result<Option<cpal::Device>, String> {
+    let devices = host
+        .input_devices()
+        .map_err(|e| format!("Failed to list input devices: {}", e))?;
+
+    for device in devices {
+        if device.name().ok().as_deref() == Some(name) {
+            return Ok(Some(device));
+        }
+    }
+
+    Ok(None)
+}
+
+pub fn input_devices() -> Result<Vec<AudioInputDevice>, String> {
+    let host = cpal::default_host();
+    let mut devices = Vec::new();
+
+    for device in host
+        .input_devices()
+        .map_err(|e| format!("Failed to list input devices: {}", e))?
+    {
+        if device.default_input_config().is_ok() {
+            if let Ok(name) = device.name() {
+                if !devices.iter().any(|d: &AudioInputDevice| d.name == name) {
+                    devices.push(AudioInputDevice { name });
+                }
+            }
+        }
+    }
+
+    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(devices)
+}
+
+pub fn default_input_device_name() -> Option<String> {
+    let host = cpal::default_host();
+    host.default_input_device()?.name().ok()
 }

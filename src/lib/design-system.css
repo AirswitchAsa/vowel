@@ -351,3 +351,8 @@
   background: var(--ink);
   color: var(--paper);
 }
+
+.ds-tag--denied {
+  background: var(--danger-soft, color-mix(in srgb, var(--danger) 15%, var(--paper)));
+  color: var(--danger);
+}

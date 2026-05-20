@@ -10,12 +10,3 @@ pub struct BootstrapState {
     pub permissions: PermissionSnapshot,
     pub api_key_configured: bool,
 }
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AppSurface {
-    MenuBar,
-    SettingsWindow,
-    OnboardingWindow,
-    RecordingOverlay,
-}

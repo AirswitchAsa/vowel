@@ -1,18 +1,8 @@
-pub mod openai;
-
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderConfig {
-    pub provider_id: String,
-    pub capability_id: String,
-    pub model: String,
-    pub api_key_ref: String,
-    pub base_url: Option<String>,
-    pub timeout_seconds: u64,
-    pub temperature: Option<f32>,
-}
+use crate::settings::AppMode;
+
+pub mod openai;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +22,7 @@ pub struct TranscriptionResult {
 #[serde(rename_all = "camelCase")]
 pub struct TransformInput {
     pub transcript: String,
-    pub mode: String,
+    pub mode: AppMode,
     pub target_language: Option<String>,
     pub selected_text_context: Option<String>,
     pub instruction: Option<String>,
@@ -46,16 +36,14 @@ pub struct TransformResult {
 
 pub trait Transcriber {
     fn provider_id(&self) -> &'static str;
+    fn transcribe(
+        &self,
+        api_key: &str,
+        input: &TranscriptionInput,
+    ) -> Result<TranscriptionResult, String>;
 }
 
 pub trait Transformer {
     fn provider_id(&self) -> &'static str;
-}
-
-pub trait Translator {
-    fn provider_id(&self) -> &'static str;
-}
-
-pub trait CommandRunner {
-    fn provider_id(&self) -> &'static str;
+    fn transform(&self, api_key: &str, input: &TransformInput) -> Result<TransformResult, String>;
 }

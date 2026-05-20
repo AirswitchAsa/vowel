@@ -9,7 +9,9 @@ Non-secret user configuration persisted locally by `#LocalConfig`.
 - `default_mode`: `dictate`, `translate`, or `command`; defaults to `dictate`.
 - `target_language`: target language for `!TranslateSpeech` from a common language list; defaults to `English`.
 - `hotkey_label`: user-facing hotkey label; defaults to `fn`.
-- `command_hotkey_label`: user-facing Command mode hotkey label; defaults to `Option+fn`.
+- `translate_hotkey_label`: user-facing Translate mode hotkey label; defaults to `Option+fn`.
+- `command_hotkey_label`: user-facing Command mode hotkey label; defaults to `Shift+fn`.
+- `microphone_device_name`: selected microphone name, or unset for auto-detect.
 - `history`: `enabled` or `disabled`; defaults to `enabled`.
 
 ## Notes

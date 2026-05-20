@@ -26,6 +26,7 @@ export interface AppSettings {
   hotkeyLabel: string;
   translateHotkeyLabel: string;
   commandHotkeyLabel: string;
+  microphoneDeviceName: string | null;
   history: HistorySetting;
 }
 
@@ -40,4 +41,29 @@ export interface BootstrapState {
   status: PipelineStatus;
   permissions: PermissionSnapshot;
   apiKeyConfigured: boolean;
+}
+
+export interface ApiKeyStatus {
+  configured: boolean;
+  lastFour: string | null;
+}
+
+export interface PipelineResult {
+  finalText: string;
+  pasted: boolean;
+  clipboardRestored: boolean;
+  historyEntryId: string | null;
+}
+
+export interface HistoryEntry {
+  id: string;
+  createdAt: string;
+  mode: AppMode;
+  finalText: string;
+  targetLanguage: string | null;
+  status: string;
+}
+
+export interface AudioInputDevice {
+  name: string;
 }
