@@ -2,8 +2,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import {
+    Check,
     Clipboard,
     Command,
+    Copy,
     History,
     Keyboard,
     KeyRound,
@@ -62,6 +64,8 @@
   let historyEntries = $state<HistoryEntry[]>([]);
   let historyLoading = $state(false);
   let audioInputDevices = $state<AudioInputDevice[]>([]);
+  let registeredModes = $state<string[]>([]);
+  let copiedEntryId = $state<string | null>(null);
 
   const sectionTitle = $derived(
     activeSection === "app" ? "App" : activeSection === "history" ? "History" : "Model",
@@ -72,6 +76,66 @@
   );
 
   const microphoneLabel = $derived(settings.microphoneDeviceName ?? "Auto-detect");
+
+  type SetupIssue = {
+    id: string;
+    title: string;
+    hint: string;
+    fixLabel?: string;
+    fix?: () => void;
+  };
+
+  const setupIssues = $derived.by<SetupIssue[]>(() => {
+    if (!runningInTauri) return [];
+    const issues: SetupIssue[] = [];
+    if (!apiKeyConfigured) {
+      issues.push({
+        id: "apiKey",
+        title: "OpenAI API key not set",
+        hint: "Vowel needs your key to transcribe and transform speech.",
+        fixLabel: "Add key",
+        fix: () => {
+          activeSection = "model";
+          apiKeyEditing = true;
+        },
+      });
+    }
+    if (permissions.microphone !== "granted") {
+      issues.push({
+        id: "microphone",
+        title: "Microphone access not granted",
+        hint: "Required to record your voice.",
+        fixLabel: "Open settings",
+        fix: () => openPermissionSettings("microphone"),
+      });
+    }
+    if (permissions.accessibility !== "granted") {
+      issues.push({
+        id: "accessibility",
+        title: "Accessibility access not granted",
+        hint: "Required to paste results into the active app.",
+        fixLabel: "Open settings",
+        fix: () => openPermissionSettings("accessibility"),
+      });
+    }
+    if (permissions.inputMonitoring !== "granted") {
+      issues.push({
+        id: "inputMonitoring",
+        title: "Input Monitoring access not granted",
+        hint: "Required for the fn-key trigger to be detected.",
+        fixLabel: "Open settings",
+        fix: () => openPermissionSettings("inputMonitoring"),
+      });
+    }
+    if (registeredModes.length > 0 && registeredModes.length < 3) {
+      issues.push({
+        id: "shortcuts",
+        title: "Some triggers could not be registered",
+        hint: "Open the Triggers section and pick a supported shortcut.",
+      });
+    }
+    return issues;
+  });
 
   const statusDot = $derived(
     status === "recording" ? "recording"
@@ -111,6 +175,7 @@
       await loadApiKey();
       await loadHistory();
       await loadAudioInputDevices();
+      await loadRegisteredShortcuts();
     } catch (cause) {
       error = readableError(cause);
     } finally {
@@ -123,7 +188,7 @@
     try {
       if (runningInTauri) {
         await invoke<AppSettings>("save_settings", { settings: nextSettings });
-        await invoke<string[]>("register_shortcuts_command");
+        registeredModes = await invoke<string[]>("register_shortcuts_command");
       }
     } catch (cause) {
       error = readableError(cause);
@@ -273,6 +338,27 @@
       audioInputDevices = await invoke<AudioInputDevice[]>("list_audio_input_devices");
     } catch {
       audioInputDevices = [];
+    }
+  }
+
+  async function loadRegisteredShortcuts() {
+    if (!runningInTauri) return;
+    try {
+      registeredModes = await invoke<string[]>("register_shortcuts_command");
+    } catch {
+      registeredModes = [];
+    }
+  }
+
+  async function copyHistoryEntry(entry: HistoryEntry) {
+    try {
+      await navigator.clipboard.writeText(entry.finalText);
+      copiedEntryId = entry.id;
+      setTimeout(() => {
+        if (copiedEntryId === entry.id) copiedEntryId = null;
+      }, 1500);
+    } catch (cause) {
+      error = readableError(cause);
     }
   }
 
@@ -519,6 +605,44 @@
 
       {#if activeSection === "app"}
         <div id="app-section" aria-label="App settings">
+          <section class="vk-section" aria-labelledby="status-heading">
+            <div class="vk-section__head">
+              <span class="ds-spec">overview</span>
+              <h2 id="status-heading" class="vk-section__title">Status</h2>
+            </div>
+            <div class="vk-section__body">
+              {#if !runningInTauri}
+                <p class="vk-value">Setup status appears when running the Vowel app.</p>
+              {:else if setupIssues.length === 0}
+                <div class="vk-health vk-health--ok">
+                  <span class="vk-health__badge">Ready</span>
+                  <p class="vk-value">Vowel is configured. Hold your trigger key to dictate.</p>
+                </div>
+              {:else}
+                <div class="vk-health vk-health--warn">
+                  <span class="vk-health__badge"
+                    >{setupIssues.length} item{setupIssues.length === 1 ? "" : "s"} need attention</span
+                  >
+                  <ul class="vk-health__list">
+                    {#each setupIssues as issue (issue.id)}
+                      <li class="vk-health__item">
+                        <div class="vk-health__text">
+                          <div class="vk-health__title">{issue.title}</div>
+                          <div class="vk-health__hint">{issue.hint}</div>
+                        </div>
+                        {#if issue.fix}
+                          <button class="ds-btn ds-btn--sm" type="button" onclick={issue.fix}>
+                            {issue.fixLabel}
+                          </button>
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
+                </div>
+              {/if}
+            </div>
+          </section>
+
           <section class="vk-section" aria-labelledby="app-heading">
             <div class="vk-section__head">
               <span class="ds-spec">01 / app</span>
@@ -694,14 +818,20 @@
                     <span class="ds-tag ds-tag--pending">pending</span>
                   {/if}
                 </button>
-                <div class="vk-permission">
+                <button class="vk-permission" type="button" onclick={() => openPermissionSettings("inputMonitoring")}>
                   <span class="vk-permission__icon"><Keyboard size={16} /></span>
                   <div>
-                    <div class="vk-permission__label">Hotkey</div>
-                    <div class="vk-permission__hint">Listening for global keyboard shortcut.</div>
+                    <div class="vk-permission__label">Input monitoring</div>
+                    <div class="vk-permission__hint">Required to detect the fn-key trigger.</div>
                   </div>
-                  <span class="ds-tag ds-tag--set">set</span>
-                </div>
+                  {#if permissions.inputMonitoring === "granted"}
+                    <span class="ds-tag ds-tag--set">granted</span>
+                  {:else if permissions.inputMonitoring === "denied"}
+                    <span class="ds-tag ds-tag--denied">denied</span>
+                  {:else}
+                    <span class="ds-tag ds-tag--pending">pending</span>
+                  {/if}
+                </button>
               </div>
               <div class="vk-actions">
                 <button class="ds-btn ds-btn--sm" type="button" onclick={refreshPermissions}>Verify permissions</button>
@@ -749,16 +879,17 @@
                         <th scope="col">Time</th>
                         <th scope="col">Mode</th>
                         <th scope="col">Output</th>
+                        <th scope="col" aria-label="Copy"></th>
                       </tr>
                     </thead>
                     <tbody>
                       {#if historyLoading}
                         <tr>
-                          <td colspan="3" style="text-align: center">Loading…</td>
+                          <td colspan="4" style="text-align: center">Loading…</td>
                         </tr>
                       {:else if historyEntries.length === 0}
                         <tr>
-                          <td colspan="3" style="text-align: center">No history yet</td>
+                          <td colspan="4" style="text-align: center">No history yet</td>
                         </tr>
                       {:else}
                         {#each historyEntries as entry}
@@ -768,6 +899,20 @@
                               <span class="ds-tag ds-tag--system">{modeLabel(entry.mode)}</span>
                             </td>
                             <td title={entry.finalText}>{truncateText(entry.finalText, 60)}</td>
+                            <td class="vk-history-copy">
+                              <button
+                                class="ds-btn ds-btn--icon ds-btn--sm"
+                                type="button"
+                                aria-label="Copy output"
+                                onclick={() => copyHistoryEntry(entry)}
+                              >
+                                {#if copiedEntryId === entry.id}
+                                  <Check size={13} />
+                                {:else}
+                                  <Copy size={13} />
+                                {/if}
+                              </button>
+                            </td>
                           </tr>
                         {/each}
                       {/if}

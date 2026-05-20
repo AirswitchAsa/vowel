@@ -8,7 +8,7 @@ Current macOS permission state collected by `#PlatformMacOS`.
 
 - `microphone`: required for audio capture.
 - `accessibility`: required for paste simulation.
-- `input_monitoring`: may be required depending on hotkey implementation.
+- `input_monitoring`: required for the macOS event tap that captures modifier-only hotkeys such as `fn`.
 
 ## Notes
 

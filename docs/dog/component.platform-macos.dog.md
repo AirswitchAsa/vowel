@@ -12,7 +12,8 @@ macOS-specific integration boundary.
 
 - Requests microphone permission for `!HoldToTalkDictation`.
 - Requests accessibility permission for `!AutoPasteOutput` and `!CommandSelectedText`.
-- Captures global hotkey events.
+- Captures global hotkey events, including modifier-only hotkeys such as `fn` through a macOS event tap.
+- Reports Input Monitoring permission, which the hotkey event tap requires.
 - Performs clipboard access and paste simulation.
 - Snapshots and restores clipboard contents around paste operations.
 - Retrieves selected text for `!CommandSelectedText` when feasible.

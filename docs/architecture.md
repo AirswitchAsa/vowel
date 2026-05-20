@@ -46,16 +46,23 @@ Command Hotkey
 
 Owns app lifecycle, window routing, tray/menu-bar behavior, and Tauri command
 registration. Split into `app_shell::tray` (menu-bar menu) and
-`app_shell::commands` (the `#[tauri::command]` handlers).
+`app_shell::commands` (the `#[tauri::command]` handlers). Vowel runs as a macOS
+menu-bar accessory (no Dock icon); closing a window hides it so the tray can
+reopen it. `app_shell` also shows and hides the recording-overlay window in step
+with pipeline status.
 
 ### hotkey
 
-Parses user-facing shortcut labels and registers global hotkeys through the
-Tauri global-shortcut plugin. A pure, OS-independent per-hotkey state machine
+Parses user-facing shortcut labels and registers hotkeys through two paths:
+keyed shortcuts (a modifier plus a regular key) go through the Tauri
+global-shortcut plugin, while modifier-only labels such as `fn` are captured by
+a macOS `CGEventTap` in `hotkey::modifier_capture`, which needs Input Monitoring
+permission. Both paths feed a pure, OS-independent per-hotkey state machine that
 turns raw key-down/key-up events into a hybrid hold/toggle gesture, and the
 resolved actions drive `pipeline` recording orchestration. A five-minute
 max-recording watchdog backs the machine so a missed key-up cannot strand a
-recording. The module holds no provider or macOS implementation detail.
+recording. Only `modifier_capture`'s event tap is macOS-specific; the parsing
+and state-machine logic stay OS-independent.
 
 ### platform_macos
 

@@ -15,4 +15,4 @@ Minimal visible feedback surface for recording and processing state.
 
 ## Notes
 
-The overlay should stay small and operational, matching the Typeless-style loop rather than becoming a large modal.
+The overlay is a separate frameless, transparent, always-on-top window parked at the bottom-centre of the primary display. `#AppShell` shows it for every non-idle pipeline state and hides it on idle, so a hotkey-driven request always has on-screen feedback even when the settings window is closed. It should stay small and operational, matching the Typeless-style loop rather than becoming a large modal.

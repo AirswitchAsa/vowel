@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vowel Status</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        cursor: default;
+        -webkit-user-select: none;
+        user-select: none;
+        font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 16px;
+        background: rgba(22, 22, 24, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 15px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        flex: none;
+        border-radius: 50%;
+        background: #8a8a8e;
+      }
+      .dot[data-state="rec"] {
+        background: #ff453a;
+        animation: pulse 1.1s ease-in-out infinite;
+      }
+      .dot[data-state="work"] {
+        background: #0a84ff;
+        animation: pulse 1.1s ease-in-out infinite;
+      }
+      .dot[data-state="err"] {
+        background: #ff9f0a;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.35;
+          transform: scale(0.78);
+        }
+      }
+      .label {
+        color: #f2f2f7;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pill">
+      <span class="dot" id="dot" data-state="idle"></span>
+      <span class="label" id="label">Ready</span>
+    </div>
+    <script src="overlay.js"></script>
+  </body>
+</html>

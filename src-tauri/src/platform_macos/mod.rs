@@ -40,7 +40,7 @@ impl PermissionSnapshot {
         Self {
             microphone: check_microphone(),
             accessibility: check_accessibility(),
-            input_monitoring: PermissionState::Unknown,
+            input_monitoring: check_input_monitoring(),
         }
     }
 }
@@ -117,6 +117,29 @@ fn check_accessibility() -> PermissionState {
 #[cfg(target_os = "macos")]
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
+}
+
+/// Input Monitoring is required for the `CGEventTap` that captures modifier-only
+/// hotkeys such as bare `fn`.
+#[cfg(target_os = "macos")]
+fn check_input_monitoring() -> PermissionState {
+    // IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) -> IOHIDAccessType.
+    match unsafe { IOHIDCheckAccess(1) } {
+        0 => PermissionState::Granted, // kIOHIDAccessTypeGranted
+        1 => PermissionState::Denied,  // kIOHIDAccessTypeDenied
+        _ => PermissionState::NotRequested, // kIOHIDAccessTypeUnknown
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn check_input_monitoring() -> PermissionState {
+    PermissionState::Unknown
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOHIDCheckAccess(request: i32) -> i32;
 }
 
 /// Whether the process currently holds macOS Accessibility trust.

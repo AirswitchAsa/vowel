@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -59,7 +60,8 @@ impl AppState {
     }
 }
 
-/// Update shared status, notify the frontend, and refresh the tray tooltip.
+/// Update shared status, notify the frontend, refresh the tray tooltip, and
+/// show or hide the recording overlay.
 pub fn set_pipeline_status(app: &tauri::AppHandle, status: PipelineStatus) {
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok(mut s) = state.status.lock() {
@@ -68,13 +70,48 @@ pub fn set_pipeline_status(app: &tauri::AppHandle, status: PipelineStatus) {
     }
     let _ = app.emit("pipeline-status", status);
     tray::update_tray_status(app, status);
+    update_overlay_visibility(app, status);
 }
 
+/// The recording overlay is visible for every non-idle state so a hotkey-driven
+/// request always has on-screen feedback, even with the settings window closed.
+fn update_overlay_visibility(app: &tauri::AppHandle, status: PipelineStatus) {
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        if status == PipelineStatus::Idle {
+            let _ = overlay.hide();
+        } else {
+            let _ = overlay.show();
+        }
+    }
+}
+
+/// How long the error status lingers before it falls back to Idle so the tray
+/// tooltip and status pill do not sit on "Error" indefinitely.
+const ERROR_LINGER: Duration = Duration::from_secs(8);
+
 /// Emit an actionable error to the frontend and move the pipeline to error state.
+///
+/// The error state self-clears back to Idle after `ERROR_LINGER` unless another
+/// pipeline stage has since changed the status.
 pub fn emit_pipeline_error(app: &tauri::AppHandle, msg: impl Into<String>) {
     let msg = msg.into();
     let _ = app.emit("pipeline-error", &msg);
     set_pipeline_status(app, PipelineStatus::Error);
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(ERROR_LINGER);
+        if let Some(state) = app.try_state::<AppState>() {
+            let still_error = state
+                .status
+                .lock()
+                .map(|s| *s == PipelineStatus::Error)
+                .unwrap_or(false);
+            if still_error {
+                set_pipeline_status(&app, PipelineStatus::Idle);
+            }
+        }
+    });
 }
 
 /// Debug-only diagnostic logging.

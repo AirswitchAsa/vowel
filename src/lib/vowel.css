@@ -498,3 +498,76 @@ button.vk-permission:hover {
   gap: 6px;
   margin-top: 8px;
 }
+
+.vk-health {
+  background: var(--paper-grey);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.vk-health--warn {
+  background: color-mix(in srgb, var(--warning), transparent 90%);
+  border-color: color-mix(in srgb, var(--warning), transparent 60%);
+}
+
+.vk-health__badge {
+  align-self: flex-start;
+  color: var(--ink-soft);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vk-health--warn .vk-health__badge {
+  color: var(--warning);
+}
+
+.vk-health--ok .vk-health__badge {
+  color: var(--system);
+}
+
+.vk-health__list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vk-health__item {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.vk-health__item + .vk-health__item {
+  border-top: 1px solid color-mix(in srgb, var(--line), transparent 30%);
+}
+
+.vk-health__text {
+  min-width: 0;
+}
+
+.vk-health__title {
+  font-size: 13px;
+  font-weight: var(--ds-weight-medium);
+}
+
+.vk-health__hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+.vk-history-copy {
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}

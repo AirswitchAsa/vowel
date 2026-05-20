@@ -4919,6 +4919,8 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "chrono",
+ "core-foundation",
+ "core-graphics 0.24.0",
  "cpal",
  "enigo",
  "hound",

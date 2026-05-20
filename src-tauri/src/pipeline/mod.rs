@@ -60,9 +60,33 @@ fn build_user_content(transcript: &str, selected_text: Option<&str>) -> String {
 pub fn start_dictation_for_mode(app: &tauri::AppHandle, mode: AppMode) {
     let state = app.state::<AppState>();
 
+    // Reject a new request while a previous one is still being processed:
+    // overlapping pipelines would race on the clipboard during paste.
+    {
+        let status = state
+            .status
+            .lock()
+            .map(|s| *s)
+            .unwrap_or(PipelineStatus::Idle);
+        if matches!(
+            status,
+            PipelineStatus::Transcribing
+                | PipelineStatus::Transforming
+                | PipelineStatus::Pasting
+        ) {
+            tracing_or_print("Ignoring hotkey: a previous request is still processing.");
+            hotkey::reset_machine(app, mode);
+            return;
+        }
+    }
+
     {
         let mut active = state.active_mode.lock().unwrap();
         if active.is_some() {
+            // Another mode already owns the in-flight request; drop this one
+            // and clear the machine so its key-up does not strand it.
+            drop(active);
+            hotkey::reset_machine(app, mode);
             return;
         }
         *active = Some(mode);
@@ -131,24 +155,33 @@ fn spawn_recording_watchdog(app: tauri::AppHandle, mode: AppMode, generation: u6
         if still_recording {
             tracing_or_print("Max recording duration reached; auto-submitting recording.");
             hotkey::reset_machine(&app, mode);
-            submit_active_recording(&app);
+            submit_active_recording(&app, mode);
         }
     });
 }
 
 /// Stop the active hotkey recording and hand it to the transcription pipeline.
-pub fn submit_active_recording(app: &tauri::AppHandle) {
+///
+/// `mode` identifies the hotkey requesting the submit. If it does not own the
+/// in-flight request the call is ignored, so a different mode's key-up cannot
+/// submit a recording that belongs to another hotkey.
+pub fn submit_active_recording(app: &tauri::AppHandle, mode: AppMode) {
     let state = app.state::<AppState>();
 
-    let mode = {
-        let mut active = state.active_mode.lock().unwrap();
-        active.take()
-    };
-
-    let mode = match mode {
-        Some(m) => m,
-        None => return,
-    };
+    {
+        let mut active = match state.active_mode.lock() {
+            Ok(a) => a,
+            Err(_) => return,
+        };
+        match *active {
+            Some(m) if m == mode => *active = None,
+            _ => {
+                drop(active);
+                hotkey::reset_machine(app, mode);
+                return;
+            }
+        }
+    }
 
     let recording_handle = {
         let mut rec = match state.recording.lock() {

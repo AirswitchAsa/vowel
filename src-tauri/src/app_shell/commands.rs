@@ -106,27 +106,6 @@ pub fn start_test_dictation(
 }
 
 #[tauri::command]
-pub fn stop_test_dictation(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<PipelineStatus, String> {
-    let mut recording = state.recording.lock().map_err(|_| "recording lock")?;
-    let recorder = recording.take().ok_or("No active recording.")?;
-    drop(recording);
-
-    let handle = recorder.stop();
-    let _ = std::fs::remove_file(&handle.path);
-    tracing_or_print(&format!(
-        "Recording saved (then cleaned up): {} ({} ms)",
-        handle.path.display(),
-        handle.duration().as_millis()
-    ));
-
-    set_pipeline_status(&app, PipelineStatus::Idle);
-    Ok(PipelineStatus::Idle)
-}
-
-#[tauri::command]
 pub fn finish_and_process(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,

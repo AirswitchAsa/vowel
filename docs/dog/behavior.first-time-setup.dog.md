@@ -6,12 +6,12 @@
 
 ## Description
 
-`#SettingsUI` guides `@User` through OpenAI API key setup, microphone permission, accessibility permission, hotkey confirmation, default mode, target language, and a test recording.
+v0.1 has no separate onboarding wizard. `#SettingsUI` shows a Status panel on the dashboard that lists every unmet requirement — OpenAI API key, microphone permission, accessibility permission, and Input Monitoring permission — each with a direct action that resolves it.
 
 ## Outcome
 
-`@User` can start `!HoldToTalkDictation` with a configured OpenAI key and required macOS permissions.
+`@User` can start `!HoldToTalkDictation` once the Status panel reports no outstanding items: a configured OpenAI key and the required macOS permissions.
 
 ## Notes
 
-v0.1 setup must not require login, telemetry consent, cloud sync, payments, or an app-owned backend.
+v0.1 setup must not require login, telemetry consent, cloud sync, payments, or an app-owned backend. Setup is surfaced inline on the dashboard rather than as a blocking wizard, so `@User` can configure Vowel in any order.

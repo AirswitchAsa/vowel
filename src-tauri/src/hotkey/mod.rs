@@ -1,4 +1,5 @@
 pub mod machine;
+pub mod modifier_capture;
 
 use std::time::Instant;
 
@@ -38,12 +39,9 @@ pub fn parse_shortcut_label(label: &str) -> Option<Shortcut> {
 
     let code = match key_part {
         Some(key) => match_key(key)?,
-        None => {
-            if modifiers.is_empty() {
-                return None;
-            }
-            Code::Space
-        }
+        // A modifier-only label (e.g. `fn`) cannot be a global shortcut; it is
+        // served by the modifier event tap in `modifier_capture` instead.
+        None => return None,
     };
 
     Some(Shortcut::new(Some(modifiers), code))
@@ -202,7 +200,7 @@ pub fn handle_hotkey_event(app: &tauri::AppHandle, mode: AppMode, event: HotkeyE
     match action {
         HotkeyAction::None => {}
         HotkeyAction::StartRecording => pipeline::start_dictation_for_mode(app, mode),
-        HotkeyAction::StopAndProcess => pipeline::submit_active_recording(app),
+        HotkeyAction::StopAndProcess => pipeline::submit_active_recording(app, mode),
     }
 }
 
@@ -242,7 +240,11 @@ pub fn register_all(app: &tauri::AppHandle) -> Result<Vec<String>, String> {
 
     let mut registered = Vec::new();
     for (label, mode, name) in shortcuts {
-        if register_hotkey(app, label, mode) {
+        if modifier_capture::parse_modifier_combo(label).is_some() {
+            // Modifier-only hotkey: served by the always-on event tap, which
+            // reads settings live and needs no per-label registration.
+            registered.push(name.to_string());
+        } else if register_hotkey(app, label, mode) {
             registered.push(name.to_string());
         }
     }
@@ -277,27 +279,13 @@ mod tests {
     }
 
     #[test]
-    fn parse_fn_only_falls_back_to_space() {
-        let s = parse_shortcut_label("fn").unwrap();
-        assert_eq!(s.mods, Modifiers::FN);
-        assert_eq!(s.key, Code::Space);
-    }
-
-    #[test]
-    fn parse_option_fn() {
-        let s = parse_shortcut_label("Option+fn").unwrap();
-        assert!(s.mods.contains(Modifiers::ALT));
-        assert!(s.mods.contains(Modifiers::FN));
-        assert_eq!(s.key, Code::Space);
-    }
-
-    #[test]
-    fn parse_control_shift_fn() {
-        let s = parse_shortcut_label("Control+Shift+fn").unwrap();
-        assert!(s.mods.contains(Modifiers::CONTROL));
-        assert!(s.mods.contains(Modifiers::SHIFT));
-        assert!(s.mods.contains(Modifiers::FN));
-        assert_eq!(s.key, Code::Space);
+    fn parse_modifier_only_label_is_none() {
+        // Modifier-only labels cannot be global shortcuts; the modifier event
+        // tap handles them, so `parse_shortcut_label` rejects them.
+        assert!(parse_shortcut_label("fn").is_none());
+        assert!(parse_shortcut_label("Option+fn").is_none());
+        assert!(parse_shortcut_label("Control+Shift+fn").is_none());
+        assert!(parse_shortcut_label("Command").is_none());
     }
 
     #[test]

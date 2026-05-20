@@ -14,4 +14,4 @@
 
 ## Notes
 
-The default hotkey label is `fn` to copy the current Typeless interaction. Implementation may need a fallback if raw `fn` capture is unreliable. The hotkey is hybrid with no user setting: holding it records until release, while a short tap (under roughly 250 ms) toggles recording on until the next tap. A pure, OS-independent state machine drives this per hotkey, and a five-minute maximum-recording cap guards against a missed key-up.
+The default hotkey label is `fn` to copy the current Typeless interaction. Because `fn` and other modifier-only labels cannot be registered as global shortcuts, `#PlatformMacOS` captures them with a macOS event tap that requires Input Monitoring permission; keyed shortcuts still go through the global-shortcut plugin. The hotkey is hybrid with no user setting: holding it records until release, while a short tap (under roughly 250 ms) toggles recording on until the next tap. A pure, OS-independent state machine drives this per hotkey, and a five-minute maximum-recording cap guards against a missed key-up.
