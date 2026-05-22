@@ -6,7 +6,6 @@ Non-secret user configuration persisted locally by `#LocalConfig`.
 
 ## Fields
 
-- `default_mode`: `dictate`, `translate`, or `command`; defaults to `dictate`.
 - `target_language`: target language for `!TranslateSpeech` from a common language list; defaults to `English`.
 - `hotkey_label`: user-facing hotkey label; defaults to `fn`.
 - `translate_hotkey_label`: user-facing Translate mode hotkey label; defaults to `Option+fn`.
@@ -19,4 +18,4 @@ Non-secret user configuration persisted locally by `#LocalConfig`.
 
 ## Notes
 
-`&AppSettings` must never contain API keys, raw transcripts, raw audio, selected text, clipboard text, provider responses, or recording-behavior selection. v0.1 does expose per-engine backend and model selection for the Transform and Command slots; the Transcription model stays internal and backends other than OpenAI are not yet functional.
+`&AppSettings` must never contain API keys, raw transcripts, raw audio, selected text, clipboard text, provider responses, or recording-behavior selection. v0.1 does expose per-engine backend and model selection for the Transform and Command slots; the Transcription model stays internal and backends other than OpenAI are not yet functional. There is no default-mode field: each trigger carries its own mode and the in-app test always exercises Dictate.

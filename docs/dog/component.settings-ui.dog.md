@@ -11,9 +11,9 @@ Svelte settings and onboarding surface for configuring v0.1 voice input.
 ## Events
 
 - Persists settings immediately through `#AppShell` after each change.
-- Starts or stops a test recording state.
-- Lets `@User` choose Dictate, Translate, or Command mode.
+- Starts or stops a Dictate test recording from the Play control.
 - Lets `@User` choose a Translate target from a common language list.
+- Lets `@User` choose the microphone input device, kept in sync with the menu bar tray.
 - Lets `@User` record pill-chip shortcut combinations for primary and Command triggers.
 - Lets `@User` enable, disable, view a table for, or clear local history.
 - Lets `@User` enter an OpenAI API key from the Model section.

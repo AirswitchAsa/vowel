@@ -20,7 +20,7 @@ that understands messy spoken intent.
 - Login: none
 - Telemetry: off by default; not implemented in v0.1
 - Secret storage: macOS Keychain
-- Output: always insert into the active app when possible
+- Output: insert into the active app when a text field is focused; otherwise surface the result in a copyable overlay card so it is never lost
 - Clipboard: used internally for paste simulation, then restored after paste
 - History: local-only and on by default
 - Model selection: no user-facing model selector in v0.1

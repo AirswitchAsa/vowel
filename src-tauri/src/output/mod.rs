@@ -103,3 +103,15 @@ pub fn insert_output(request: &OutputRequest) -> Result<OutputResult, String> {
         clipboard_restored,
     })
 }
+
+/// Copy text to the clipboard without snapshotting or restoring it.
+///
+/// Backs the overlay fallback's Copy action: the user explicitly asked for the
+/// result on their clipboard, so the previous contents are intentionally
+/// replaced rather than restored.
+pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err("No output text to copy.".to_string());
+    }
+    write_clipboard_text(text)
+}

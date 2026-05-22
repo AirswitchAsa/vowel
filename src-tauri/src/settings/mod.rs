@@ -86,7 +86,6 @@ impl Default for CommandEngineConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
-    pub default_mode: AppMode,
     pub target_language: String,
     pub hotkey_label: String,
     pub translate_hotkey_label: String,
@@ -104,7 +103,6 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            default_mode: AppMode::Dictate,
             target_language: "English".to_string(),
             hotkey_label: "fn".to_string(),
             translate_hotkey_label: "Option+fn".to_string(),
@@ -173,7 +171,6 @@ mod tests {
         let defaults = AppSettings::default();
         persist_settings(&dir, &defaults).expect("persist");
         let loaded = load_settings(&dir).expect("load");
-        assert_eq!(loaded.default_mode, defaults.default_mode);
         assert_eq!(loaded.target_language, defaults.target_language);
         assert_eq!(loaded.hotkey_label, defaults.hotkey_label);
         assert_eq!(
@@ -196,7 +193,7 @@ mod tests {
         cleanup(&dir);
 
         let loaded = load_settings(&dir).expect("load");
-        assert_eq!(loaded.default_mode, AppMode::Dictate);
+        assert_eq!(loaded.target_language, "English");
         let path = settings_path(&dir);
         assert!(path.exists());
 
@@ -209,13 +206,11 @@ mod tests {
         cleanup(&dir);
 
         let mut settings = AppSettings::default();
-        settings.default_mode = AppMode::Translate;
         settings.target_language = "Spanish".to_string();
         settings.hotkey_label = "Command+Space".to_string();
         persist_settings(&dir, &settings).expect("persist");
 
         let loaded = load_settings(&dir).expect("load");
-        assert_eq!(loaded.default_mode, AppMode::Translate);
         assert_eq!(loaded.target_language, "Spanish");
         assert_eq!(loaded.hotkey_label, "Command+Space");
 
@@ -225,7 +220,6 @@ mod tests {
     #[test]
     fn serde_deserializes_camel_case() {
         let json = r#"{
-            "defaultMode": "command",
             "targetLanguage": "French",
             "hotkeyLabel": "Option+Space",
             "translateHotkeyLabel": "Option+fn",
@@ -234,7 +228,6 @@ mod tests {
             "history": "disabled"
         }"#;
         let settings: AppSettings = serde_json::from_str(json).expect("deserialize");
-        assert_eq!(settings.default_mode, AppMode::Command);
         assert_eq!(settings.target_language, "French");
         assert_eq!(settings.hotkey_label, "Option+Space");
         assert_eq!(settings.microphone_device_name, None);
@@ -244,7 +237,6 @@ mod tests {
     #[test]
     fn serde_allows_missing_microphone_device_name() {
         let json = r#"{
-            "defaultMode": "dictate",
             "targetLanguage": "English",
             "hotkeyLabel": "fn",
             "translateHotkeyLabel": "Option+fn",
@@ -258,7 +250,6 @@ mod tests {
     #[test]
     fn settings_default_values() {
         let s = AppSettings::default();
-        assert_eq!(s.default_mode, AppMode::Dictate);
         assert_eq!(s.target_language, "English");
         assert_eq!(s.hotkey_label, "fn");
         assert_eq!(s.translate_hotkey_label, "Option+fn");
@@ -281,7 +272,6 @@ mod tests {
     #[test]
     fn serde_fills_engine_config_when_missing() {
         let json = r#"{
-            "defaultMode": "dictate",
             "targetLanguage": "English",
             "hotkeyLabel": "fn",
             "translateHotkeyLabel": "Option+fn",

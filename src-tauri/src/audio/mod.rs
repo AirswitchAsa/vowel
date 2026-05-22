@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,9 @@ impl Drop for WavWriteGuard {
 pub struct AudioRecorder {
     pub handle: RecordingHandle,
     stream: StreamWrapper,
+    /// Latest input level (0–100), written by the capture callback and polled
+    /// by the overlay level meter.
+    level: Arc<AtomicU32>,
 }
 
 #[allow(dead_code)]
@@ -108,6 +112,9 @@ impl AudioRecorder {
         let writer = Arc::new(Mutex::new(WavWriteGuard::new(writer)));
         let writer_clone = writer.clone();
 
+        let level = Arc::new(AtomicU32::new(0));
+        let level_cb = level.clone();
+
         let err_fn = move |err| {
             eprintln!("audio capture error: {}", err);
         };
@@ -117,6 +124,7 @@ impl AudioRecorder {
                 .build_input_stream(
                     &config.into(),
                     move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                        level_cb.store(quantize_level(buffer_peak_f32(data)), Ordering::Relaxed);
                         let mut guard = writer_clone.lock().unwrap();
                         for &sample in data {
                             let s = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
@@ -131,6 +139,7 @@ impl AudioRecorder {
                 .build_input_stream(
                     &config.into(),
                     move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                        level_cb.store(quantize_level(buffer_peak_i16(data)), Ordering::Relaxed);
                         let mut guard = writer_clone.lock().unwrap();
                         for &sample in data {
                             guard.write_i16(sample);
@@ -162,13 +171,36 @@ impl AudioRecorder {
         Ok(Self {
             handle,
             stream: StreamWrapper(stream),
+            level,
         })
+    }
+
+    /// A shared handle to the live input level (0–100) for the overlay meter.
+    /// The value stops updating once this recorder is dropped.
+    pub fn level_handle(&self) -> Arc<AtomicU32> {
+        self.level.clone()
     }
 
     pub fn stop(self) -> RecordingHandle {
         drop(self.stream);
         self.handle
     }
+}
+
+/// Peak absolute amplitude of a float sample buffer, in `0.0..=1.0`.
+fn buffer_peak_f32(data: &[f32]) -> f32 {
+    data.iter().fold(0.0f32, |peak, &s| peak.max(s.abs()))
+}
+
+/// Peak absolute amplitude of an i16 sample buffer, normalized to `0.0..=1.0`.
+fn buffer_peak_i16(data: &[i16]) -> f32 {
+    let peak = data.iter().fold(0i32, |peak, &s| peak.max((s as i32).abs()));
+    peak as f32 / 32768.0
+}
+
+/// Quantize a `0.0..=1.0` amplitude to a `0..=100` meter level.
+fn quantize_level(peak: f32) -> u32 {
+    (peak.clamp(0.0, 1.0) * 100.0).round() as u32
 }
 
 fn input_device_by_name(host: &cpal::Host, name: &str) -> Result<Option<cpal::Device>, String> {
@@ -209,4 +241,42 @@ pub fn input_devices() -> Result<Vec<AudioInputDevice>, String> {
 pub fn default_input_device_name() -> Option<String> {
     let host = cpal::default_host();
     host.default_input_device()?.name().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peak_of_empty_buffer_is_zero() {
+        assert_eq!(buffer_peak_f32(&[]), 0.0);
+        assert_eq!(buffer_peak_i16(&[]), 0.0);
+    }
+
+    #[test]
+    fn peak_f32_takes_largest_magnitude() {
+        assert_eq!(buffer_peak_f32(&[0.1, -0.7, 0.3]), 0.7);
+    }
+
+    #[test]
+    fn peak_i16_normalizes_to_unit_range() {
+        assert_eq!(
+            buffer_peak_i16(&[0, i16::MAX, -100]),
+            i16::MAX as f32 / 32768.0
+        );
+        assert!(buffer_peak_i16(&[i16::MIN]) <= 1.0);
+    }
+
+    #[test]
+    fn quantize_level_maps_unit_range_to_0_100() {
+        assert_eq!(quantize_level(0.0), 0);
+        assert_eq!(quantize_level(0.5), 50);
+        assert_eq!(quantize_level(1.0), 100);
+    }
+
+    #[test]
+    fn quantize_level_clamps_out_of_range() {
+        assert_eq!(quantize_level(-0.2), 0);
+        assert_eq!(quantize_level(1.7), 100);
+    }
 }

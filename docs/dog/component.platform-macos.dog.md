@@ -17,6 +17,7 @@ macOS-specific integration boundary.
 - Performs clipboard access and paste simulation.
 - Snapshots and restores clipboard contents around paste operations.
 - Retrieves selected text for `!CommandSelectedText` when feasible.
+- Reports whether the focused element can accept inserted text, so `#Pipeline` knows when to paste and when to fall back.
 
 ## Notes
 

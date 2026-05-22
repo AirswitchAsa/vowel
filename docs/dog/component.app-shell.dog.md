@@ -12,7 +12,8 @@ Owns Tauri app lifecycle, window routing, menu bar behavior, and command registr
 
 - Receives frontend commands from `#SettingsUI`.
 - Starts test recording flow for onboarding.
-- Routes future menu bar and overlay events.
+- Shows, hides, resizes, and routes events for the `#RecordingOverlay` window, including its level meter and fallback result card.
+- Routes future menu bar events.
 
 ## Notes
 

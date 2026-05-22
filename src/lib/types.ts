@@ -38,7 +38,6 @@ export interface CommandEngineConfig {
 }
 
 export interface AppSettings {
-  defaultMode: AppMode;
   targetLanguage: TargetLanguage;
   hotkeyLabel: string;
   translateHotkeyLabel: string;

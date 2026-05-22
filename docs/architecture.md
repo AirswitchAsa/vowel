@@ -54,8 +54,9 @@ Owns app lifecycle, window routing, tray/menu-bar behavior, and Tauri command
 registration. Split into `app_shell::tray` (menu-bar menu) and
 `app_shell::commands` (the `#[tauri::command]` handlers). Vowel runs as a macOS
 menu-bar accessory (no Dock icon); closing a window hides it so the tray can
-reopen it. `app_shell` also shows and hides the recording-overlay window in step
-with pipeline status.
+reopen it. `app_shell` also owns the recording-overlay window: it shows and
+hides it in step with pipeline status, streams the live microphone level to its
+meter, and presents the fallback result card when output cannot be pasted.
 
 ### hotkey
 
@@ -79,6 +80,7 @@ Owns macOS-specific behavior:
 - accessibility permission checks
 - active app detection
 - selected text retrieval
+- focused-element text-acceptance check
 - clipboard snapshot and restore
 - paste simulation
 
@@ -88,7 +90,9 @@ calling macOS APIs directly.
 ### audio
 
 Owns recording lifecycle, temporary audio paths, and format metadata. Raw audio
-is request-scoped and should not be written to history.
+is request-scoped and should not be written to history. It also exposes a live
+input level, sampled cheaply in the capture callback, that drives the overlay
+level meter.
 
 ### engines
 
@@ -116,6 +120,11 @@ Idle -> Recording -> Transcribing -> Transforming -> Pasting -> Idle
 
 `#Pipeline` owns `run_pipeline` orchestration and the task-to-prompt mapping. It
 must not know OpenAI request or response details.
+
+Before inserting, the pipeline asks `platform_macos` whether the focused element
+can accept text. When it can, the result is pasted as usual. When it cannot —
+no text field is focused — the pipeline skips paste and presents the result in
+the overlay fallback card so it is never lost.
 
 ### prompts
 

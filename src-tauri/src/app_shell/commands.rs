@@ -8,7 +8,7 @@ use crate::settings::{self, AppMode, AppSettings};
 use crate::storage::{HistoryEntry, SecretRef, SecretStore};
 
 use super::tray;
-use super::{set_pipeline_status, tracing_or_print, AppState, BootstrapState};
+use super::{set_pipeline_status, spawn_level_meter, tracing_or_print, AppState, BootstrapState};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +98,7 @@ pub fn start_test_dictation(
             }
         })?;
 
+    spawn_level_meter(app.clone(), recorder.level_handle());
     *recording = Some(recorder);
     drop(recording);
 
@@ -111,11 +112,14 @@ pub fn start_test_dictation(
     Ok(PipelineStatus::Recording)
 }
 
+/// Finish the in-app test recording and run it through the pipeline.
+///
+/// The Play button always tests Dictate; hotkey-driven requests carry their own
+/// mode through `submit_active_recording` instead.
 #[tauri::command]
 pub fn finish_and_process(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-    mode: AppMode,
 ) -> Result<PipelineStatus, String> {
     let recording_handle = {
         let mut rec = state.recording.lock().map_err(|_| "recording lock")?;
@@ -128,16 +132,15 @@ pub fn finish_and_process(
     drop(active);
 
     tracing_or_print(&format!(
-        "Recording complete: {} ({} ms), mode: {:?}",
+        "Test recording complete: {} ({} ms)",
         recording_handle.path.display(),
         recording_handle.duration().as_millis(),
-        mode
     ));
 
     set_pipeline_status(&app, PipelineStatus::Transcribing);
 
     let settings = state.settings.lock().map_err(|_| "settings lock")?.clone();
-    pipeline::run_pipeline(app.clone(), recording_handle.path, mode, settings);
+    pipeline::run_pipeline(app.clone(), recording_handle.path, AppMode::Dictate, settings);
 
     Ok(PipelineStatus::Transcribing)
 }

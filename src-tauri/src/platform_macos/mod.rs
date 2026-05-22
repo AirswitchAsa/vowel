@@ -212,6 +212,65 @@ pub fn selected_text() -> Option<String> {
     None
 }
 
+/// Whether the currently focused UI element can receive inserted text.
+///
+/// `#Pipeline` calls this before pasting: a focused text field means the result
+/// can be inserted, while a button, an element with no exposed role, no focused
+/// element at all, or missing Accessibility trust all mean it cannot — and the
+/// result must surface through the overlay fallback instead of pasting into
+/// nothing. When in doubt this returns `false`, since an unnecessary fallback
+/// is recoverable but a lost result is not.
+#[cfg(target_os = "macos")]
+pub fn focus_accepts_text() -> bool {
+    use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
+    use core_foundation::string::{CFString, CFStringRef};
+
+    unsafe {
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return false;
+        }
+
+        let focused_attr = CFString::from_static_string("AXFocusedUIElement");
+        let mut focused: CFTypeRef = std::ptr::null();
+        let focused_err =
+            AXUIElementCopyAttributeValue(system, focused_attr.as_concrete_TypeRef(), &mut focused);
+        CFRelease(system);
+
+        if focused_err != 0 || focused.is_null() {
+            return false;
+        }
+
+        let role_attr = CFString::from_static_string("AXRole");
+        let mut role_ref: CFTypeRef = std::ptr::null();
+        let role_err =
+            AXUIElementCopyAttributeValue(focused, role_attr.as_concrete_TypeRef(), &mut role_ref);
+        CFRelease(focused);
+
+        if role_err != 0 || role_ref.is_null() {
+            return false;
+        }
+
+        let role = CFString::wrap_under_create_rule(role_ref as CFStringRef).to_string();
+        role_accepts_text(&role)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn focus_accepts_text() -> bool {
+    false
+}
+
+/// Whether an Accessibility role names a text-editable element that can receive
+/// pasted output.
+#[cfg(target_os = "macos")]
+fn role_accepts_text(role: &str) -> bool {
+    matches!(
+        role,
+        "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" | "AXSecureTextField"
+    )
+}
+
 #[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
@@ -253,6 +312,30 @@ mod tests {
         // Exercises the Accessibility FFI: with no selection (or no trust) it
         // must return `None` rather than panic or leak memory.
         let _ = selected_text();
+    }
+
+    #[test]
+    fn focus_accepts_text_is_safe_to_call() {
+        // Exercises the Accessibility FFI: it must resolve to a concrete bool
+        // rather than panic or leak, whatever the current focus state.
+        let _ = focus_accepts_text();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn role_accepts_text_classifies_editable_roles() {
+        for role in [
+            "AXTextField",
+            "AXTextArea",
+            "AXComboBox",
+            "AXSearchField",
+            "AXSecureTextField",
+        ] {
+            assert!(role_accepts_text(role), "{role} should accept text");
+        }
+        for role in ["AXButton", "AXSlider", "AXStaticText", "AXGroup", ""] {
+            assert!(!role_accepts_text(role), "{role} should not accept text");
+        }
     }
 
     #[test]

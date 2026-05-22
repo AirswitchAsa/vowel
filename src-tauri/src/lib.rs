@@ -11,7 +11,7 @@ pub mod storage;
 
 use tauri::image::Image;
 use tauri::tray::TrayIconBuilder;
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
 use app_shell::commands;
 use app_shell::tray;
@@ -86,18 +86,21 @@ pub fn run() {
 
             // Park the status overlay along the bottom-centre of the primary
             // display so hotkey-driven requests always show on-screen feedback.
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                if let Ok(Some(monitor)) = overlay.primary_monitor() {
-                    let scale = monitor.scale_factor();
-                    let m_pos = monitor.position();
-                    let m_size = monitor.size();
-                    let ov_w = (200.0 * scale) as i32;
-                    let ov_h = (56.0 * scale) as i32;
-                    let margin = (64.0 * scale) as i32;
-                    let x = m_pos.x + (m_size.width as i32 - ov_w) / 2;
-                    let y = m_pos.y + m_size.height as i32 - ov_h - margin;
-                    let _ = overlay.set_position(tauri::PhysicalPosition::new(x, y));
-                }
+            app_shell::reset_overlay_pill(app.handle());
+
+            // The overlay fallback card talks back through events: Copy puts the
+            // unpasted result on the clipboard, Dismiss closes the card.
+            {
+                let handle = app.handle().clone();
+                app.listen("overlay-copy", move |_| {
+                    app_shell::copy_overlay_result(&handle);
+                });
+            }
+            {
+                let handle = app.handle().clone();
+                app.listen("overlay-dismiss", move |_| {
+                    app_shell::dismiss_overlay_result(&handle);
+                });
             }
 
             let handle = app.handle().clone();

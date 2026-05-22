@@ -5,7 +5,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
-use crate::app_shell::{emit_pipeline_error, set_pipeline_status, tracing_or_print, AppState};
+use crate::app_shell::{
+    emit_pipeline_error, present_overlay_result, set_pipeline_status, tracing_or_print, AppState,
+};
 use crate::audio::AudioRecorder;
 use crate::engines::{self, LanguageRequest};
 use crate::hotkey;
@@ -117,6 +119,7 @@ pub fn start_dictation_for_mode(app: &tauri::AppHandle, mode: AppMode) {
         .unwrap_or_default();
     match AudioRecorder::start_with_device(settings.microphone_device_name.as_deref()) {
         Ok(recorder) => {
+            crate::app_shell::spawn_level_meter(app.clone(), recorder.level_handle());
             *recording = Some(recorder);
             drop(recording);
 
@@ -332,24 +335,31 @@ pub fn run_pipeline(
             None
         };
 
-        set_pipeline_status(&app, PipelineStatus::Pasting);
-
-        let output_result = match output::insert_output(&OutputRequest {
-            text: final_text.clone(),
-            replace_selection: mode == AppMode::Command && selected_text_context.is_some(),
-        }) {
-            Ok(result) => result,
-            Err(e) => {
-                emit_pipeline_error(&app, e);
-                let _ = std::fs::remove_file(&recording_path);
-                return;
+        // Insert into the focused app only when it can actually receive text.
+        // When it cannot, pasting would drop the result into nothing, so the
+        // text is surfaced in the overlay fallback card instead.
+        let (pasted, clipboard_restored) = if platform_macos::focus_accepts_text() {
+            set_pipeline_status(&app, PipelineStatus::Pasting);
+            match output::insert_output(&OutputRequest {
+                text: final_text.clone(),
+                replace_selection: mode == AppMode::Command && selected_text_context.is_some(),
+            }) {
+                Ok(output_result) => (output_result.pasted, output_result.clipboard_restored),
+                Err(e) => {
+                    emit_pipeline_error(&app, e);
+                    let _ = std::fs::remove_file(&recording_path);
+                    return;
+                }
             }
+        } else {
+            present_overlay_result(&app, &final_text);
+            (false, false)
         };
 
         let result = PipelineResult {
             final_text,
-            pasted: output_result.pasted,
-            clipboard_restored: output_result.clipboard_restored,
+            pasted,
+            clipboard_restored,
             history_entry_id,
         };
 

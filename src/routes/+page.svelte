@@ -4,7 +4,6 @@
   import {
     Check,
     Clipboard,
-    Command,
     Copy,
     History,
     Keyboard,
@@ -14,11 +13,11 @@
     Play,
     Settings,
     Square,
-    Type,
   } from "@lucide/svelte";
   import type { ApiKeyStatus, AppMode, AppSettings, AudioInputDevice, BootstrapState, HistoryEntry, PermissionSnapshot, PipelineResult, PipelineStatus, TargetLanguage } from "$lib/types";
   import { containsFnKey, shortcutFromEvent, shortcutParts } from "$lib/shortcuts";
   import { formatHistoryTime, modeLabel, truncateText } from "$lib/format";
+  import { microphoneOptions } from "$lib/audio";
   import {
     computeSetupIssues,
     computeStatusDot,
@@ -50,7 +49,6 @@
   const modelOptions = ["gpt-5.4-nano", "gpt-5.4-mini"];
 
   const fallbackSettings: AppSettings = {
-    defaultMode: "dictate",
     targetLanguage: "English",
     hotkeyLabel: "fn",
     translateHotkeyLabel: "Option+fn",
@@ -87,7 +85,9 @@
 
   const allPermissionsReady = $derived(permissionsReady(permissions));
 
-  const microphoneLabel = $derived(settings.microphoneDeviceName ?? "Auto-detect");
+  const micOptions = $derived(
+    microphoneOptions(audioInputDevices, settings.microphoneDeviceName),
+  );
 
   const usesFnKey = $derived(
     containsFnKey([
@@ -189,7 +189,7 @@
     error = "";
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("finish_and_process", { mode: settings.defaultMode });
+        status = await invoke<PipelineStatus>("finish_and_process");
       } else {
         status = "transcribing";
         await delay(1000);
@@ -579,41 +579,6 @@
             </div>
             <div class="vk-section__body">
               <div class="vk-row">
-                <div class="vk-row__label">Default mode</div>
-                <div class="vk-row__control">
-                  <div class="ds-segmented" role="tablist" aria-label="Default mode">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.defaultMode === "dictate"}
-                      onclick={() => (settings.defaultMode = "dictate")}
-                    >
-                      <Type size={13} />
-                      Dictate
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.defaultMode === "translate"}
-                      onclick={() => (settings.defaultMode = "translate")}
-                    >
-                      <Languages size={13} />
-                      Translate
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={settings.defaultMode === "command"}
-                      onclick={() => (settings.defaultMode = "command")}
-                    >
-                      <Command size={13} />
-                      Command
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="vk-row">
                 <div class="vk-row__label">Translate target</div>
                 <label class="vk-row__control vk-select-btn">
                   <Languages size={14} />
@@ -627,15 +592,18 @@
 
               <div class="vk-row">
                 <div class="vk-row__label">Microphone</div>
-                <div class="vk-row__control">
-                  <span class="vk-value">{microphoneLabel}</span>
-                  <div class="vk-row__hint">
-                    Choose a different input from the menu bar tray.
-                    {#if audioInputDevices.length > 0}
-                      {audioInputDevices.length} input{audioInputDevices.length === 1 ? "" : "s"} detected.
-                    {/if}
-                  </div>
-                </div>
+                <label class="vk-row__control vk-select-btn">
+                  <Mic size={14} />
+                  <select
+                    class="vk-select"
+                    bind:value={settings.microphoneDeviceName}
+                    aria-label="Microphone input device"
+                  >
+                    {#each micOptions as option}
+                      <option value={option.value}>{option.label}</option>
+                    {/each}
+                  </select>
+                </label>
               </div>
             </div>
           </section>
