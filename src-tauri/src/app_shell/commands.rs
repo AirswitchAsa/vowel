@@ -101,6 +101,12 @@ pub fn start_test_dictation(
     *recording = Some(recorder);
     drop(recording);
 
+    // The test surface has no foreground selection; clear any selection left
+    // over from an earlier Command run so it cannot leak into this recording.
+    if let Ok(mut selection) = state.captured_selection.lock() {
+        *selection = None;
+    }
+
     set_pipeline_status(&app, PipelineStatus::Recording);
     Ok(PipelineStatus::Recording)
 }

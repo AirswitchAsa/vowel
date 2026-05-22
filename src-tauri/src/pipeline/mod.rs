@@ -10,6 +10,7 @@ use crate::audio::AudioRecorder;
 use crate::engines::{self, LanguageRequest};
 use crate::hotkey;
 use crate::output::{self, OutputRequest};
+use crate::platform_macos;
 use crate::prompts;
 use crate::settings::{AppMode, AppSettings, HistorySetting};
 use crate::storage::HistoryEntry;
@@ -118,6 +119,17 @@ pub fn start_dictation_for_mode(app: &tauri::AppHandle, mode: AppMode) {
         Ok(recorder) => {
             *recording = Some(recorder);
             drop(recording);
+
+            // Read the selection now, while the user's target text is still
+            // focused. Command mode uses the Accessibility API so no synthetic
+            // copy keystroke clashes with the still-held Command hotkey.
+            if let Ok(mut selection) = state.captured_selection.lock() {
+                *selection = if mode == AppMode::Command {
+                    platform_macos::selected_text()
+                } else {
+                    None
+                };
+            }
 
             let generation = state.recording_generation.fetch_add(1, Ordering::SeqCst) + 1;
             set_pipeline_status(app, PipelineStatus::Recording);
@@ -250,15 +262,15 @@ pub fn run_pipeline(
 
         let raw_transcript = raw_transcript.trim().to_string();
 
+        // Command mode reads its selection at recording start (see
+        // `start_dictation_for_mode`); consume it here. Dictate and Translate
+        // never carry a selection.
         let selected_text_context = if mode == AppMode::Command {
-            match output::capture_selected_text() {
-                Ok(selected) => selected,
-                Err(e) => {
-                    emit_pipeline_error(&app, e);
-                    let _ = std::fs::remove_file(&recording_path);
-                    return;
-                }
-            }
+            state
+                .captured_selection
+                .lock()
+                .ok()
+                .and_then(|mut selection| selection.take())
         } else {
             None
         };

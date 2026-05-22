@@ -157,6 +157,72 @@ pub fn accessibility_granted() -> bool {
     true
 }
 
+/// Read the currently selected text from the focused UI element through the
+/// macOS Accessibility API.
+///
+/// Command mode needs the selection while the user is still holding the Command
+/// hotkey. A synthetic `Cmd+C` would merge with the held modifier keys and fail,
+/// so the selection is read directly via `AXSelectedText` instead — no keystroke
+/// is simulated. Returns `None` when nothing is selected or the focused app does
+/// not expose its selection to the Accessibility API.
+#[cfg(target_os = "macos")]
+pub fn selected_text() -> Option<String> {
+    use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
+    use core_foundation::string::{CFString, CFStringRef};
+
+    unsafe {
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return None;
+        }
+
+        let focused_attr = CFString::from_static_string("AXFocusedUIElement");
+        let mut focused: CFTypeRef = std::ptr::null();
+        let focused_err =
+            AXUIElementCopyAttributeValue(system, focused_attr.as_concrete_TypeRef(), &mut focused);
+        CFRelease(system);
+
+        if focused_err != 0 || focused.is_null() {
+            return None;
+        }
+
+        let selected_attr = CFString::from_static_string("AXSelectedText");
+        let mut selected: CFTypeRef = std::ptr::null();
+        let selected_err = AXUIElementCopyAttributeValue(
+            focused,
+            selected_attr.as_concrete_TypeRef(),
+            &mut selected,
+        );
+        CFRelease(focused);
+
+        if selected_err != 0 || selected.is_null() {
+            return None;
+        }
+
+        let text = CFString::wrap_under_create_rule(selected as CFStringRef)
+            .to_string()
+            .trim()
+            .to_string();
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn selected_text() -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXUIElementCreateSystemWide() -> core_foundation::base::CFTypeRef;
+    fn AXUIElementCopyAttributeValue(
+        element: core_foundation::base::CFTypeRef,
+        attribute: core_foundation::string::CFStringRef,
+        value: *mut core_foundation::base::CFTypeRef,
+    ) -> i32;
+}
+
 pub fn open_permission_pane(pane: PermissionPane) -> Result<(), String> {
     let url = match pane {
         PermissionPane::Microphone => {
@@ -176,4 +242,35 @@ pub fn open_permission_pane(pane: PermissionPane) -> Result<(), String> {
         .map_err(|e| format!("Failed to open System Settings: {}", e))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_text_is_safe_to_call() {
+        // Exercises the Accessibility FFI: with no selection (or no trust) it
+        // must return `None` rather than panic or leak memory.
+        let _ = selected_text();
+    }
+
+    #[test]
+    fn permission_snapshot_check_returns_states() {
+        let snapshot = PermissionSnapshot::check();
+        // Every field resolves to a concrete state without panicking.
+        for state in [
+            snapshot.microphone,
+            snapshot.accessibility,
+            snapshot.input_monitoring,
+        ] {
+            assert!(matches!(
+                state,
+                PermissionState::NotRequested
+                    | PermissionState::Granted
+                    | PermissionState::Denied
+                    | PermissionState::Unknown
+            ));
+        }
+    }
 }

@@ -17,9 +17,23 @@
     Type,
   } from "@lucide/svelte";
   import type { ApiKeyStatus, AppMode, AppSettings, AudioInputDevice, BootstrapState, HistoryEntry, PermissionSnapshot, PipelineResult, PipelineStatus, TargetLanguage } from "$lib/types";
+  import { containsFnKey, shortcutFromEvent, shortcutParts } from "$lib/shortcuts";
+  import { formatHistoryTime, modeLabel, truncateText } from "$lib/format";
+  import {
+    computeSetupIssues,
+    computeStatusDot,
+    computeStatusLabel,
+    permissionsReady,
+    type SetupIssueId,
+  } from "$lib/setup";
 
   type SettingsSection = "app" | "history" | "model";
   type PermissionPane = "microphone" | "accessibility" | "inputMonitoring";
+  type ShortcutTarget = "dictate" | "translate" | "command";
+
+  // The in-app recorder reads webview keydown events, which never include the
+  // macOS fn key. These presets keep fn-based bindings reachable.
+  const fnPresets = ["fn", "Shift+fn", "Option+fn", "Control+fn"];
 
   const targetLanguages: TargetLanguage[] = [
     "English",
@@ -53,7 +67,7 @@
   let permissions = $state<PermissionSnapshot>({ microphone: "unknown", accessibility: "unknown", inputMonitoring: "unknown" });
   let apiKeyConfigured = $state(false);
   let activeSection = $state<SettingsSection>("app");
-  let recordingShortcut = $state<"dictate" | "translate" | "command" | null>(null);
+  let recordingShortcut = $state<ShortcutTarget | null>(null);
   let loading = $state(true);
   let error = $state("");
   let runningInTauri = $state(false);
@@ -71,92 +85,46 @@
     activeSection === "app" ? "App" : activeSection === "history" ? "History" : "Model",
   );
 
-  const allPermissionsReady = $derived(
-    permissions.microphone === "granted" && permissions.accessibility === "granted",
-  );
+  const allPermissionsReady = $derived(permissionsReady(permissions));
 
   const microphoneLabel = $derived(settings.microphoneDeviceName ?? "Auto-detect");
 
-  type SetupIssue = {
-    id: string;
-    title: string;
-    hint: string;
-    fixLabel?: string;
-    fix?: () => void;
-  };
-
-  const setupIssues = $derived.by<SetupIssue[]>(() => {
-    if (!runningInTauri) return [];
-    const issues: SetupIssue[] = [];
-    if (!apiKeyConfigured) {
-      issues.push({
-        id: "apiKey",
-        title: "OpenAI API key not set",
-        hint: "Vowel needs your key to transcribe and transform speech.",
-        fixLabel: "Add key",
-        fix: () => {
-          activeSection = "model";
-          apiKeyEditing = true;
-        },
-      });
-    }
-    if (permissions.microphone !== "granted") {
-      issues.push({
-        id: "microphone",
-        title: "Microphone access not granted",
-        hint: "Required to record your voice.",
-        fixLabel: "Open settings",
-        fix: () => openPermissionSettings("microphone"),
-      });
-    }
-    if (permissions.accessibility !== "granted") {
-      issues.push({
-        id: "accessibility",
-        title: "Accessibility access not granted",
-        hint: "Required to paste results into the active app.",
-        fixLabel: "Open settings",
-        fix: () => openPermissionSettings("accessibility"),
-      });
-    }
-    if (permissions.inputMonitoring !== "granted") {
-      issues.push({
-        id: "inputMonitoring",
-        title: "Input Monitoring access not granted",
-        hint: "Required for the fn-key trigger to be detected.",
-        fixLabel: "Open settings",
-        fix: () => openPermissionSettings("inputMonitoring"),
-      });
-    }
-    if (registeredModes.length > 0 && registeredModes.length < 3) {
-      issues.push({
-        id: "shortcuts",
-        title: "Some triggers could not be registered",
-        hint: "Open the Triggers section and pick a supported shortcut.",
-      });
-    }
-    return issues;
-  });
-
-  const statusDot = $derived(
-    status === "recording" ? "recording"
-    : status === "idle" && (!allPermissionsReady || !apiKeyConfigured) ? "pending"
-    : status,
+  const usesFnKey = $derived(
+    containsFnKey([
+      settings.hotkeyLabel,
+      settings.translateHotkeyLabel,
+      settings.commandHotkeyLabel,
+    ]),
   );
 
+  function setupIssueFix(id: SetupIssueId): (() => void) | undefined {
+    switch (id) {
+      case "apiKey":
+        return () => {
+          activeSection = "model";
+          apiKeyEditing = true;
+        };
+      case "microphone":
+        return () => openPermissionSettings("microphone");
+      case "accessibility":
+        return () => openPermissionSettings("accessibility");
+      case "inputMonitoring":
+        return () => openPermissionSettings("inputMonitoring");
+      case "shortcuts":
+        return undefined;
+    }
+  }
+
+  const setupIssues = $derived(
+    computeSetupIssues({ runningInTauri, apiKeyConfigured, permissions, registeredModes }).map(
+      (issue) => ({ ...issue, fix: setupIssueFix(issue.id) }),
+    ),
+  );
+
+  const statusDot = $derived(computeStatusDot(status, allPermissionsReady, apiKeyConfigured));
+
   const statusLabel = $derived(
-    status === "idle"
-      ? (allPermissionsReady
-          ? (apiKeyConfigured ? "Ready" : "Pending provider")
-          : (apiKeyConfigured ? "Pending permissions" : "Pending"))
-      : status === "recording"
-        ? "Recording"
-      : status === "transcribing"
-          ? "Transcribing"
-          : status === "transforming"
-            ? "Transforming"
-            : status === "pasting"
-              ? "Pasting"
-              : "Needs attention",
+    computeStatusLabel(status, allPermissionsReady, apiKeyConfigured),
   );
 
   async function loadBootstrap() {
@@ -362,20 +330,6 @@
     }
   }
 
-  function formatHistoryTime(iso: string) {
-    const d = new Date(iso);
-    return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function modeLabel(mode: AppMode) {
-    return mode === "dictate" ? "Dictate" : mode === "translate" ? "Translate" : "Command";
-  }
-
-  function truncateText(text: string, max: number) {
-    text = text.replace(/\s+/g, " ");
-    return text.length > max ? text.slice(0, max) + "…" : text;
-  }
-
   function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
@@ -388,44 +342,19 @@
     return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   }
 
-  function shortcutParts(shortcut: string) {
-    return shortcut
-      .split("+")
-      .map((part) => part.trim())
-      .filter(Boolean);
-  }
-
-  function startShortcutRecording(target: "dictate" | "translate" | "command") {
+  function startShortcutRecording(target: ShortcutTarget) {
     recordingShortcut = recordingShortcut === target ? null : target;
   }
 
-  function readableShortcutKey(key: string) {
-    const aliases: Record<string, string> = {
-      " ": "Space",
-      ArrowUp: "Up",
-      ArrowRight: "Right",
-      ArrowDown: "Down",
-      ArrowLeft: "Left",
-      Escape: "Esc",
-    };
-
-    if (aliases[key]) return aliases[key];
-    if (key.length === 1) return key.toUpperCase();
-    return key;
-  }
-
-  function shortcutFromEvent(event: KeyboardEvent) {
-    const keys: string[] = [];
-    if (event.metaKey) keys.push("Command");
-    if (event.altKey) keys.push("Option");
-    if (event.ctrlKey) keys.push("Control");
-    if (event.shiftKey) keys.push("Shift");
-
-    if (!["Meta", "Alt", "Control", "Shift"].includes(event.key)) {
-      keys.push(readableShortcutKey(event.key));
+  function applyShortcutPreset(preset: string) {
+    if (recordingShortcut === "dictate") {
+      settings.hotkeyLabel = preset;
+    } else if (recordingShortcut === "translate") {
+      settings.translateHotkeyLabel = preset;
+    } else if (recordingShortcut === "command") {
+      settings.commandHotkeyLabel = preset;
     }
-
-    return keys.join("+");
+    recordingShortcut = null;
   }
 
   $effect(() => {
@@ -717,69 +646,53 @@
               <h2 id="shortcuts-heading" class="vk-section__title">Triggers</h2>
             </div>
             <div class="vk-section__body">
-              <div class="vk-row">
-                <div class="vk-row__label">Dictate</div>
-                <div class="vk-row__control vk-shortcut-row">
-                  <button
-                    class={`vk-shortcut-combo ${recordingShortcut === "dictate" ? "vk-shortcut-combo--recording" : ""}`}
-                    type="button"
-                    aria-label="Record dictate shortcut"
-                    aria-pressed={recordingShortcut === "dictate"}
-                    onclick={() => startShortcutRecording("dictate")}
-                  >
-                    {#if recordingShortcut === "dictate"}
-                      <span class="vk-shortcut-capture">Press keys</span>
-                    {:else}
-                      {#each shortcutParts(settings.hotkeyLabel) as key}
-                        <span class="vk-keycap">{key}</span>
-                      {/each}
-                      <span class="vk-shortcut-hover">Click to record</span>
+              {#snippet triggerRow(rowLabel: string, target: ShortcutTarget, combo: string)}
+                <div class="vk-row">
+                  <div class="vk-row__label">{rowLabel}</div>
+                  <div class="vk-row__control vk-shortcut-row">
+                    <button
+                      class={`vk-shortcut-combo ${recordingShortcut === target ? "vk-shortcut-combo--recording" : ""}`}
+                      type="button"
+                      aria-label={`Record ${rowLabel} shortcut`}
+                      aria-pressed={recordingShortcut === target}
+                      onclick={() => startShortcutRecording(target)}
+                    >
+                      {#if recordingShortcut === target}
+                        <span class="vk-shortcut-capture">Press keys</span>
+                      {:else}
+                        {#each shortcutParts(combo) as key}
+                          <span class="vk-keycap">{key}</span>
+                        {/each}
+                        <span class="vk-shortcut-hover">Click to record</span>
+                      {/if}
+                    </button>
+                    {#if recordingShortcut === target}
+                      <div class="vk-shortcut-presets" role="group" aria-label="fn key presets">
+                        {#each fnPresets as preset}
+                          <button
+                            class="vk-preset-chip"
+                            type="button"
+                            onclick={() => applyShortcutPreset(preset)}
+                          >
+                            {preset}
+                          </button>
+                        {/each}
+                      </div>
                     {/if}
-                  </button>
+                  </div>
                 </div>
-              </div>
-              <div class="vk-row">
-                <div class="vk-row__label">Translate</div>
-                <div class="vk-row__control vk-shortcut-row">
-                  <button
-                    class={`vk-shortcut-combo ${recordingShortcut === "translate" ? "vk-shortcut-combo--recording" : ""}`}
-                    type="button"
-                    aria-label="Record translate shortcut"
-                    aria-pressed={recordingShortcut === "translate"}
-                    onclick={() => startShortcutRecording("translate")}
-                  >
-                    {#if recordingShortcut === "translate"}
-                      <span class="vk-shortcut-capture">Press keys</span>
-                    {:else}
-                      {#each shortcutParts(settings.translateHotkeyLabel) as key}
-                        <span class="vk-keycap">{key}</span>
-                      {/each}
-                      <span class="vk-shortcut-hover">Click to record</span>
-                    {/if}
-                  </button>
-                </div>
-              </div>
-              <div class="vk-row">
-                <div class="vk-row__label">Command</div>
-                <div class="vk-row__control vk-shortcut-row">
-                  <button
-                    class={`vk-shortcut-combo ${recordingShortcut === "command" ? "vk-shortcut-combo--recording" : ""}`}
-                    type="button"
-                    aria-label="Record command shortcut"
-                    aria-pressed={recordingShortcut === "command"}
-                    onclick={() => startShortcutRecording("command")}
-                  >
-                    {#if recordingShortcut === "command"}
-                      <span class="vk-shortcut-capture">Press keys</span>
-                    {:else}
-                      {#each shortcutParts(settings.commandHotkeyLabel) as key}
-                        <span class="vk-keycap">{key}</span>
-                      {/each}
-                      <span class="vk-shortcut-hover">Click to record</span>
-                    {/if}
-                  </button>
-                </div>
-              </div>
+              {/snippet}
+
+              {@render triggerRow("Dictate", "dictate", settings.hotkeyLabel)}
+              {@render triggerRow("Translate", "translate", settings.translateHotkeyLabel)}
+              {@render triggerRow("Command", "command", settings.commandHotkeyLabel)}
+
+              {#if usesFnKey}
+                <p class="vk-trigger-note">
+                  If pressing <span class="vk-keycap vk-keycap--sm">fn</span> opens the emoji picker,
+                  set System Settings → Keyboard → “Press 🌐 key to” → “Do Nothing”.
+                </p>
+              {/if}
             </div>
           </section>
 

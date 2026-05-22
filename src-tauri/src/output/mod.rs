@@ -83,31 +83,6 @@ fn simulate_command_keystroke(key: char) -> Result<(), String> {
     Ok(())
 }
 
-pub fn capture_selected_text() -> Result<Option<String>, String> {
-    ensure_accessibility()?;
-
-    let snapshot = snapshot_clipboard();
-    let marker = format!("__vowel_selection_marker_{}__", uuid::Uuid::new_v4());
-
-    write_clipboard_text(&marker)?;
-    simulate_command_keystroke('c')?;
-    thread::sleep(Duration::from_millis(120));
-
-    let selected = read_clipboard_text()
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty() && text != &marker);
-
-    let restored = restore_clipboard(snapshot);
-    if !restored {
-        return Err(
-            "Selected text was captured, but the previous clipboard could not be restored."
-                .to_string(),
-        );
-    }
-
-    Ok(selected)
-}
-
 pub fn insert_output(request: &OutputRequest) -> Result<OutputResult, String> {
     if request.text.trim().is_empty() {
         return Err("No output text to paste.".to_string());

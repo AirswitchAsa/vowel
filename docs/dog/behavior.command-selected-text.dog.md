@@ -14,4 +14,4 @@
 
 ## Notes
 
-Command mode may use Accessibility APIs first and temporary clipboard copy as a fallback for selected text. v0.1 must not execute destructive actions, shell commands, external API calls, or autonomous multi-step workflows.
+Command mode reads selected text through the macOS Accessibility API at hotkey time, so capture needs no synthetic copy keystroke that the still-held Command hotkey would corrupt. When no selection is exposed, Command generates replacement text at the cursor instead. v0.1 must not execute destructive actions, shell commands, external API calls, or autonomous multi-step workflows.

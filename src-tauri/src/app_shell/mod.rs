@@ -32,6 +32,9 @@ pub struct AppState {
     pub status: Mutex<PipelineStatus>,
     pub recording: Mutex<Option<AudioRecorder>>,
     pub active_mode: Mutex<Option<AppMode>>,
+    /// Selected text captured at Command-recording start, consumed once by the
+    /// pipeline. Empty for Dictate and Translate.
+    pub captured_selection: Mutex<Option<String>>,
     pub settings_dir: PathBuf,
     pub history_store: HistoryStore,
     pub secret_store: MacOsKeychainStore,
@@ -51,6 +54,7 @@ impl AppState {
             status: Mutex::new(PipelineStatus::Idle),
             recording: Mutex::new(None),
             active_mode: Mutex::new(None),
+            captured_selection: Mutex::new(None),
             settings_dir: app_data_dir,
             history_store,
             secret_store: MacOsKeychainStore,

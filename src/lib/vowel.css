@@ -316,6 +316,41 @@ select {
   opacity: 1;
 }
 
+.vk-shortcut-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vk-preset-chip {
+  background: var(--paper-grey);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ds-radius-pill);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-2xs);
+  height: 22px;
+  padding: 0 10px;
+  transition: border-color var(--ds-motion-base) var(--ds-ease-standard);
+}
+
+.vk-preset-chip:hover,
+.vk-preset-chip:focus-visible {
+  border-color: var(--ink);
+}
+
+.vk-trigger-note {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 5px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
 .vk-permission-list {
   display: flex;
   flex-direction: column;

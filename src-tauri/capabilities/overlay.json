@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "The recording overlay only listens to pipeline status events.",
+  "windows": ["overlay"],
+  "permissions": ["core:event:default"]
+}

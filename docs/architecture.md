@@ -40,6 +40,12 @@ Command Hotkey
 -> Local History
 ```
 
+The Selected Text Collector runs at hotkey time, before recording, so the
+selection is read while the user's target text is still focused. It reads the
+selection through the macOS Accessibility API (`AXSelectedText`) rather than a
+synthetic copy keystroke, which would otherwise merge with the still-held
+Command hotkey modifiers and fail.
+
 ## Modules
 
 ### app_shell
