@@ -2,13 +2,49 @@ use crate::engines::{LanguageEngine, LanguageRequest, TranscriptionEngine};
 
 const OPENAI_AUDIO_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
 const OPENAI_RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
+const OPENAI_MODELS_URL: &str = "https://api.openai.com/v1/models";
 const REQUEST_TIMEOUT_SECONDS: u64 = 60;
+const VALIDATION_TIMEOUT_SECONDS: u64 = 15;
 
 fn http_client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS))
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {}", e))
+}
+
+/// Verify an OpenAI API key against a lightweight authenticated endpoint.
+///
+/// Called when the user enters a key so a wrong or revoked key is caught at
+/// entry rather than surfacing later as a failed dictation. Returns `Ok(())`
+/// when OpenAI accepts the key, or a human-readable reason it did not.
+pub fn validate_api_key(api_key: &str) -> Result<(), String> {
+    let key = api_key.trim();
+    if key.is_empty() {
+        return Err("Enter an API key.".to_string());
+    }
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(VALIDATION_TIMEOUT_SECONDS))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
+
+    let response = client
+        .get(OPENAI_MODELS_URL)
+        .bearer_auth(key)
+        .send()
+        .map_err(map_request_error)?;
+
+    let status = response.status();
+    if status.is_success() {
+        Ok(())
+    } else if status.as_u16() == 401 {
+        Err("OpenAI rejected this key. Check that it is correct and active.".to_string())
+    } else if status.as_u16() == 429 {
+        Err("This key is rate-limited or has no remaining quota.".to_string())
+    } else {
+        Err(format!("Could not verify the key (HTTP {}).", status.as_u16()))
+    }
 }
 
 fn map_request_error(e: reqwest::Error) -> String {

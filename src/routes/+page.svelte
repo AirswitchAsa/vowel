@@ -1,10 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import {
-    Check,
     Clipboard,
-    Copy,
     History,
     Keyboard,
     KeyRound,
@@ -15,7 +14,7 @@
     Square,
   } from "@lucide/svelte";
   import type { ApiKeyStatus, AppMode, AppSettings, AudioInputDevice, BootstrapState, HistoryEntry, PermissionSnapshot, PipelineResult, PipelineStatus, TargetLanguage } from "$lib/types";
-  import { containsFnKey, shortcutFromEvent, shortcutParts } from "$lib/shortcuts";
+  import { containsFnKey, keyTokenFromCode, shortcutFromEvent, shortcutParts } from "$lib/shortcuts";
   import { formatHistoryTime, modeLabel, truncateText } from "$lib/format";
   import { microphoneOptions } from "$lib/audio";
   import {
@@ -71,6 +70,7 @@
   let runningInTauri = $state(false);
 
   let apiKeyEditing = $state(false);
+  let apiKeyValidating = $state(false);
   let apiKeyValue = $state("");
   let apiKeyPlaceholder = $state("Stored in macOS Keychain");
   let historyEntries = $state<HistoryEntry[]>([]);
@@ -102,7 +102,7 @@
       case "apiKey":
         return () => {
           activeSection = "model";
-          apiKeyEditing = true;
+          beginApiKeyEdit();
         };
       case "microphone":
         return () => openPermissionSettings("microphone");
@@ -126,6 +126,10 @@
   const statusLabel = $derived(
     computeStatusLabel(status, allPermissionsReady, apiKeyConfigured),
   );
+
+  // When everything is set up there is nothing to communicate; the indicator
+  // then drops its frame and dot and shows only the bare "Ready" label.
+  const statusReady = $derived(statusLabel === "Ready");
 
   async function loadBootstrap() {
     runningInTauri = isTauriRuntime();
@@ -163,20 +167,19 @@
     }
   }
 
+  // A test recording drives the same backend pipeline as a hotkey-triggered
+  // Dictate request, so these invokes carry no return value — `status` flows
+  // back through the `pipeline-status` event, and failures through
+  // `pipeline-error`, exactly as they do for a real trigger.
   async function toggleTestRecording() {
     error = "";
     if (status === "recording") {
       await submitRecording();
       return;
     }
-    if (runningInTauri && permissions.microphone !== "granted") {
-      await openPermissionSettings("microphone");
-      error = "Microphone permission is required before recording.";
-      return;
-    }
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("start_test_dictation");
+        await invoke("start_test_dictation");
       } else {
         status = "recording";
       }
@@ -189,7 +192,7 @@
     error = "";
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("finish_and_process");
+        await invoke("finish_and_process");
       } else {
         status = "transcribing";
         await delay(1000);
@@ -199,14 +202,14 @@
       }
     } catch (cause) {
       error = readableError(cause);
-      status = "idle";
     }
   }
 
   async function cancelRecording() {
+    error = "";
     try {
       if (runningInTauri) {
-        status = await invoke<PipelineStatus>("cancel_test_dictation");
+        await invoke("cancel_test_dictation");
       } else {
         status = "idle";
       }
@@ -251,16 +254,23 @@
   }
 
   async function saveApiKey() {
-    if (!runningInTauri || !apiKeyValue.trim()) return;
+    if (!runningInTauri || !apiKeyValue.trim() || apiKeyValidating) return;
+    const value = apiKeyValue.trim();
     error = "";
+    apiKeyValidating = true;
     try {
-      await invoke("set_api_key", { providerId: "openai", value: apiKeyValue.trim() });
+      // Verify the key with OpenAI before storing it, so a wrong key is caught
+      // here rather than surfacing later as a failed dictation.
+      await invoke("validate_api_key", { providerId: "openai", value });
+      await invoke("set_api_key", { providerId: "openai", value });
       apiKeyConfigured = true;
-      apiKeyPlaceholder = "••••••••••••" + apiKeyValue.trim().slice(-4);
+      apiKeyPlaceholder = "••••••••••••" + value.slice(-4);
       apiKeyValue = "";
       apiKeyEditing = false;
     } catch (cause) {
       error = readableError(cause);
+    } finally {
+      apiKeyValidating = false;
     }
   }
 
@@ -272,9 +282,35 @@
       apiKeyConfigured = false;
       apiKeyPlaceholder = "No API key set";
       apiKeyEditing = false;
+      apiKeyValue = "";
     } catch (cause) {
       error = readableError(cause);
     }
+  }
+
+  function beginApiKeyEdit() {
+    apiKeyValue = "";
+    apiKeyEditing = true;
+  }
+
+  function cancelApiKeyEdit() {
+    if (apiKeyValidating) return;
+    apiKeyEditing = false;
+    apiKeyValue = "";
+  }
+
+  function handleApiKeyKeydown(event: KeyboardEvent) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void saveApiKey();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelApiKeyEdit();
+    }
+  }
+
+  function focusOnMount(node: HTMLElement) {
+    node.focus();
   }
 
   async function loadHistory() {
@@ -361,6 +397,40 @@
     void loadBootstrap();
   });
 
+  // macOS only reveals a permission change when re-queried. Poll while any
+  // permission is still ungranted so a grant — whether made in System Settings
+  // or through an in-app TCC prompt — is reflected without a manual refresh.
+  $effect(() => {
+    if (!runningInTauri) return;
+
+    const allGranted =
+      permissions.microphone === "granted" &&
+      permissions.accessibility === "granted" &&
+      permissions.inputMonitoring === "granted";
+    if (allGranted) return;
+
+    const interval = window.setInterval(() => void refreshPermissions(), 2000);
+    return () => window.clearInterval(interval);
+  });
+
+  // A grant made in System Settings only becomes visible when re-queried. The
+  // poll covers in-app prompts; this re-checks the moment Vowel regains focus,
+  // so returning from System Settings reflects the new state immediately.
+  $effect(() => {
+    if (!runningInTauri) return;
+
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onFocusChanged(({ payload: focused }) => {
+        if (focused) void refreshPermissions();
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => unlisten?.();
+  });
+
   $effect(() => {
     if (activeSection === "history" && settings.history === "enabled") {
       loadHistory();
@@ -373,7 +443,12 @@
   $effect(() => {
     if (loading || !runningInTauri) return;
 
-    const snapshot = structuredClone(settings);
+    // Use `$state.snapshot`, never `structuredClone`: Tauri's macOS webview is
+    // WebKit, and WebKit's `structuredClone` throws `DataCloneError` on a
+    // Svelte state proxy. That threw inside this effect before the invoke was
+    // ever reached, so no settings change — shortcuts included — was ever
+    // saved or sent to the backend.
+    const snapshot = $state.snapshot(settings);
     const timeout = window.setTimeout(() => {
       void persistSettings(snapshot);
     }, 120);
@@ -398,8 +473,10 @@
         return;
       }
 
+      // Wait for a real, mappable key — ignore bare modifier presses and any
+      // key with no token the Rust shortcut parser understands.
+      if (!keyTokenFromCode(event.code)) return;
       const shortcut = shortcutFromEvent(event);
-      if (!shortcut || ["Command", "Option", "Control", "Shift"].includes(shortcut)) return;
 
       captured = true;
 
@@ -506,7 +583,7 @@
     </nav>
   </aside>
 
-  <div class="vk-status" data-status={statusDot}>
+  <div class="vk-status" class:vk-status--bare={statusReady} data-status={statusDot}>
     <span class="vk-status__dot" aria-hidden="true"></span>
     <span class="ds-spec ds-spec--ink">{statusLabel}</span>
   </div>
@@ -517,7 +594,12 @@
         <h1 class="vk-title">{sectionTitle}</h1>
       </div>
       <div class="vk-topbar__right">
-        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="Test recording" onclick={toggleTestRecording}>
+        <button
+          class="ds-btn ds-btn--icon ds-btn--sm"
+          aria-label="Test recording"
+          title="Test recording"
+          onclick={toggleTestRecording}
+        >
           {#if status === "recording"}
             <Square size={14} />
           {:else}
@@ -543,10 +625,7 @@
               {#if !runningInTauri}
                 <p class="vk-value">Setup status appears when running the Vowel app.</p>
               {:else if setupIssues.length === 0}
-                <div class="vk-health vk-health--ok">
-                  <span class="vk-health__badge">Ready</span>
-                  <p class="vk-value">Vowel is configured. Hold your trigger key to dictate.</p>
-                </div>
+                <p class="vk-value">Ready</p>
               {:else}
                 <div class="vk-health vk-health--warn">
                   <span class="vk-health__badge"
@@ -646,6 +725,14 @@
                           </button>
                         {/each}
                       </div>
+                      <p class="vk-shortcut-hint">
+                        Combinations reserved by macOS or another app can't be captured.
+                      </p>
+                    {:else if runningInTauri && !loading && !registeredModes.includes(target)}
+                      <p class="vk-trigger-error">
+                        This shortcut couldn't be registered — it may already be used by macOS
+                        or another app. Pick a different combination.
+                      </p>
                     {/if}
                   </div>
                 </div>
@@ -714,9 +801,6 @@
                   {/if}
                 </button>
               </div>
-              <div class="vk-actions">
-                <button class="ds-btn ds-btn--sm" type="button" onclick={refreshPermissions}>Verify permissions</button>
-              </div>
             </div>
           </section>
         </div>
@@ -779,19 +863,17 @@
                             <td>
                               <span class="ds-tag ds-tag--system">{modeLabel(entry.mode)}</span>
                             </td>
-                            <td title={entry.finalText}>{truncateText(entry.finalText, 60)}</td>
+                            <td class="vk-history-output" title={entry.finalText}
+                              >{truncateText(entry.finalText, 200)}</td
+                            >
                             <td class="vk-history-copy">
                               <button
-                                class="ds-btn ds-btn--icon ds-btn--sm"
+                                class="ds-btn ds-btn--sm vk-history-copy__btn"
+                                class:is-visible={copiedEntryId === entry.id}
                                 type="button"
-                                aria-label="Copy output"
                                 onclick={() => copyHistoryEntry(entry)}
                               >
-                                {#if copiedEntryId === entry.id}
-                                  <Check size={13} />
-                                {:else}
-                                  <Copy size={13} />
-                                {/if}
+                                {copiedEntryId === entry.id ? "Copied" : "Copy"}
                               </button>
                             </td>
                           </tr>
@@ -823,36 +905,47 @@
             <div class="vk-section__body">
               <div class="vk-row">
                 <div class="vk-row__label">API key</div>
-                <div class="vk-row__control">
+                <div class="vk-row__control vk-key-control">
                   {#if apiKeyEditing}
-                    <label class="ds-field ds-field--pill">
+                    <label class="ds-field vk-key-field">
+                      <KeyRound size={14} />
                       <input
                         class="ds-input"
                         type="password"
                         bind:value={apiKeyValue}
                         placeholder="sk-…"
+                        disabled={apiKeyValidating}
+                        onkeydown={handleApiKeyKeydown}
+                        use:focusOnMount
                       />
                     </label>
-                    <div class="vk-api-actions">
-                      <button class="ds-btn ds-btn--action ds-btn--sm" type="button" onclick={saveApiKey} disabled={!apiKeyValue.trim()}>
-                        Save
-                      </button>
-                      <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" onclick={() => { apiKeyEditing = false; apiKeyValue = ""; }}>
-                        Cancel
-                      </button>
-                    </div>
-                  {:else}
-                    <label class="ds-field ds-field--pill">
-                      <KeyRound size={14} />
-                      <input class="ds-input" type="text" value="" placeholder={apiKeyPlaceholder} onfocus={() => { apiKeyEditing = true; }} readonly />
-                    </label>
-                    <div class="vk-api-actions">
-                      {#if apiKeyConfigured}
-                        <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" onclick={removeApiKey}>
-                          Remove
-                        </button>
+                    <div class="vk-key-hint">
+                      {#if apiKeyValidating}
+                        <span>Checking key with OpenAI…</span>
+                      {:else}
+                        <span>
+                          <kbd class="vk-kbd">Enter</kbd> to confirm,
+                          <kbd class="vk-kbd">Esc</kbd> to cancel
+                        </span>
+                        {#if apiKeyConfigured}
+                          <button class="vk-key-revoke" type="button" onclick={removeApiKey}>
+                            Revoke key
+                          </button>
+                        {/if}
                       {/if}
                     </div>
+                  {:else}
+                    <button
+                      class={`vk-key-display ${apiKeyConfigured ? "" : "vk-key-display--empty"}`}
+                      type="button"
+                      aria-label={apiKeyConfigured ? "Change or revoke API key" : "Add API key"}
+                      onclick={beginApiKeyEdit}
+                    >
+                      <KeyRound size={14} />
+                      <span class="vk-key-text">
+                        {apiKeyConfigured ? apiKeyPlaceholder : "Add API key"}
+                      </span>
+                    </button>
                   {/if}
                 </div>
               </div>

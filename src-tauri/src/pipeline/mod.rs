@@ -222,6 +222,55 @@ pub fn submit_active_recording(app: &tauri::AppHandle, mode: AppMode) {
     run_pipeline(app.clone(), recording_handle.path.clone(), mode, settings);
 }
 
+/// Discard the active recording without processing it.
+///
+/// `mode` identifies the requester; as with `submit_active_recording`, a call
+/// from a mode that does not own the in-flight request is ignored. Used by the
+/// overlay Cancel button and the in-app test control.
+pub fn cancel_active_recording(app: &tauri::AppHandle, mode: AppMode) {
+    let state = app.state::<AppState>();
+
+    {
+        let mut active = match state.active_mode.lock() {
+            Ok(a) => a,
+            Err(_) => return,
+        };
+        match *active {
+            Some(m) if m == mode => *active = None,
+            _ => {
+                drop(active);
+                hotkey::reset_machine(app, mode);
+                return;
+            }
+        }
+    }
+
+    let recording_handle = {
+        let mut rec = match state.recording.lock() {
+            Ok(r) => r,
+            Err(_) => return,
+        };
+        match rec.take() {
+            Some(recorder) => recorder.stop(),
+            None => {
+                set_pipeline_status(app, PipelineStatus::Idle);
+                return;
+            }
+        }
+    };
+
+    let _ = std::fs::remove_file(&recording_handle.path);
+    if let Ok(mut selection) = state.captured_selection.lock() {
+        *selection = None;
+    }
+    hotkey::reset_machine(app, mode);
+    tracing_or_print(&format!(
+        "Recording cancelled, file removed: {}",
+        recording_handle.path.display()
+    ));
+    set_pipeline_status(app, PipelineStatus::Idle);
+}
+
 /// Run transcription -> transformation -> output insertion on a worker thread.
 ///
 /// Engines resolve their own credentials, so no API key is threaded in here.

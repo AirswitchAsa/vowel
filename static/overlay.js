@@ -25,6 +25,10 @@ const meter = document.getElementById("meter");
 const label = document.getElementById("label");
 const bars = Array.from(meter.children);
 
+const recActions = document.getElementById("rec-actions");
+const submitBtn = document.getElementById("submit-btn");
+const cancelBtn = document.getElementById("cancel-btn");
+
 const card = document.getElementById("card");
 const cardText = document.getElementById("card-text");
 const copyBtn = document.getElementById("copy-btn");
@@ -46,6 +50,8 @@ function renderStatus(status) {
   const recording = status === "recording";
   dot.hidden = recording;
   meter.hidden = !recording;
+  // Submit / Cancel are only actionable while a recording is in progress.
+  recActions.hidden = !recording;
   if (!recording) setLevel(0);
 }
 
@@ -89,4 +95,9 @@ if (tauri && tauri.event) {
     tauri.event.emit("overlay-dismiss");
     exitResult();
   });
+
+  // Recording controls. The Rust side resolves which recording is active and
+  // either runs it through the pipeline or discards it.
+  submitBtn.addEventListener("click", () => tauri.event.emit("overlay-submit"));
+  cancelBtn.addEventListener("click", () => tauri.event.emit("overlay-cancel"));
 }

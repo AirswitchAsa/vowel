@@ -2,13 +2,13 @@ use serde::Serialize;
 
 use crate::audio::{self, AudioInputDevice};
 use crate::hotkey;
-use crate::pipeline::{self, PipelineStatus};
+use crate::pipeline;
 use crate::platform_macos;
 use crate::settings::{self, AppMode, AppSettings};
 use crate::storage::{HistoryEntry, SecretRef, SecretStore};
 
 use super::tray;
-use super::{set_pipeline_status, spawn_level_meter, tracing_or_print, AppState, BootstrapState};
+use super::{AppState, BootstrapState};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,100 +73,50 @@ pub fn save_settings(
     Ok(settings)
 }
 
+/// Report which mode hotkeys parse into a usable combo.
+///
+/// Hotkeys are detected by the always-on keyboard event tap, which reads the
+/// settings live — there is no OS-level registration step. This command just
+/// lets the frontend flag a label it could not bind.
 #[tauri::command]
 pub fn register_shortcuts_command(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     hotkey::register_all(&app)
 }
 
-#[tauri::command]
-pub fn start_test_dictation(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<PipelineStatus, String> {
-    let mut recording = state.recording.lock().map_err(|_| "recording lock")?;
-    if recording.is_some() {
-        return Err("Already recording.".to_string());
-    }
-
-    let settings = state.settings.lock().map_err(|_| "settings lock")?.clone();
-    let recorder = audio::AudioRecorder::start_with_device(settings.microphone_device_name.as_deref())
-        .map_err(|e| {
-            if e.contains("permission") || e.contains("denied") {
-                "Microphone permission denied. Grant access in System Settings.".to_string()
-            } else {
-                e
-            }
-        })?;
-
-    spawn_level_meter(app.clone(), recorder.level_handle());
-    *recording = Some(recorder);
-    drop(recording);
-
-    // The test surface has no foreground selection; clear any selection left
-    // over from an earlier Command run so it cannot leak into this recording.
-    if let Ok(mut selection) = state.captured_selection.lock() {
-        *selection = None;
-    }
-
-    set_pipeline_status(&app, PipelineStatus::Recording);
-    Ok(PipelineStatus::Recording)
-}
-
-/// Finish the in-app test recording and run it through the pipeline.
+/// Start an in-app test recording.
 ///
-/// The Play button always tests Dictate; hotkey-driven requests carry their own
-/// mode through `submit_active_recording` instead.
+/// A test recording drives the exact same pipeline path as a hotkey-triggered
+/// Dictate request — `start_dictation_for_mode` — so there is no behavioural
+/// difference between testing from the window and pressing the trigger key.
 #[tauri::command]
-pub fn finish_and_process(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<PipelineStatus, String> {
-    let recording_handle = {
-        let mut rec = state.recording.lock().map_err(|_| "recording lock")?;
-        let recorder = rec.take().ok_or("No active recording.")?;
-        recorder.stop()
-    };
-
-    let mut active = state.active_mode.lock().map_err(|_| "active_mode lock")?;
-    *active = None;
-    drop(active);
-
-    tracing_or_print(&format!(
-        "Test recording complete: {} ({} ms)",
-        recording_handle.path.display(),
-        recording_handle.duration().as_millis(),
-    ));
-
-    set_pipeline_status(&app, PipelineStatus::Transcribing);
-
-    let settings = state.settings.lock().map_err(|_| "settings lock")?.clone();
-    pipeline::run_pipeline(app.clone(), recording_handle.path, AppMode::Dictate, settings);
-
-    Ok(PipelineStatus::Transcribing)
+pub fn start_test_dictation(app: tauri::AppHandle) -> Result<(), String> {
+    pipeline::start_dictation_for_mode(&app, AppMode::Dictate);
+    Ok(())
 }
 
+/// Finish the in-app test recording and run it through the pipeline. Mirrors a
+/// Dictate hotkey key-up.
 #[tauri::command]
-pub fn cancel_test_dictation(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<PipelineStatus, String> {
-    let recorder = {
-        let mut rec = state.recording.lock().map_err(|_| "recording lock")?;
-        rec.take().ok_or("No active recording to cancel.")?
-    };
-    let mut active = state.active_mode.lock().map_err(|_| "active_mode lock")?;
-    *active = None;
-    drop(active);
+pub fn finish_and_process(app: tauri::AppHandle) -> Result<(), String> {
+    pipeline::submit_active_recording(&app, AppMode::Dictate);
+    Ok(())
+}
 
-    let handle = recorder.stop();
-    let _ = std::fs::remove_file(&handle.path);
-    tracing_or_print(&format!(
-        "Recording cancelled, file removed: {}",
-        handle.path.display()
-    ));
+/// Cancel and discard the in-app test recording.
+#[tauri::command]
+pub fn cancel_test_dictation(app: tauri::AppHandle) -> Result<(), String> {
+    pipeline::cancel_active_recording(&app, AppMode::Dictate);
+    Ok(())
+}
 
-    set_pipeline_status(&app, PipelineStatus::Idle);
-    Ok(PipelineStatus::Idle)
+/// Check a provider API key against the provider before it is stored, so an
+/// invalid key is rejected at entry rather than failing a later dictation.
+#[tauri::command]
+pub fn validate_api_key(provider_id: String, value: String) -> Result<(), String> {
+    match provider_id.as_str() {
+        "openai" => crate::engines::openai::validate_api_key(&value),
+        other => Err(format!("Unknown provider: {}", other)),
+    }
 }
 
 #[tauri::command]

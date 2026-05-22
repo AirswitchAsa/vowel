@@ -162,21 +162,20 @@ select {
 }
 
 .vk-row {
-  align-items: center;
+  align-items: start;
   display: grid;
   gap: 20px;
   grid-template-columns: minmax(150px, 0.36fr) minmax(0, 1fr);
   min-height: 48px;
 }
 
-.vk-row--stack {
-  align-items: start;
-}
-
 .vk-row__label {
+  align-items: center;
   color: var(--ink);
+  display: flex;
   font-size: 13px;
   font-weight: var(--ds-weight-medium);
+  min-height: 36px;
 }
 
 .vk-row__control {
@@ -247,6 +246,13 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  min-height: 36px;
+}
+
+/* Keep single-line controls in a 36px band so their row label, which is
+   centered in a matching 36px box, aligns with them. */
+.vk-row__control.ds-toggle-row {
+  min-height: 36px;
 }
 
 .vk-shortcut-combo {
@@ -320,6 +326,21 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.vk-shortcut-hint {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: 12px;
+  margin: 0;
+}
+
+.vk-trigger-error {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
 }
 
 .vk-preset-chip {
@@ -404,6 +425,7 @@ button.vk-permission:hover {
 .vk-status {
   align-items: center;
   background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: var(--ds-radius-pill);
   bottom: 16px;
   box-shadow: 0 2px 8px color-mix(in srgb, var(--ink), transparent 90%);
@@ -413,6 +435,19 @@ button.vk-permission:hover {
   padding: 6px 14px 6px 10px;
   position: fixed;
   z-index: 100;
+}
+
+/* Once setup is complete the indicator is just the bare "Ready" label: no
+   frame, no dot — a single line of text. */
+.vk-status--bare {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.vk-status--bare .vk-status__dot {
+  display: none;
 }
 
 .vk-status__dot {
@@ -444,13 +479,6 @@ button.vk-permission:hover {
   background: var(--danger);
 }
 
-.vk-actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .vk-history-table {
   border-collapse: collapse;
   font-size: var(--ds-text-sm);
@@ -472,6 +500,16 @@ button.vk-permission:hover {
   font-weight: var(--ds-weight-regular);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* The transcript cell stays on one line and ellipsises; `max-width: 0` with
+   `width: 100%` lets it absorb the row's spare width and truncate cleanly. */
+.vk-history-output {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
 }
 
 .vk-history-actions {
@@ -519,19 +557,93 @@ button.vk-permission:hover {
   display: none;
 }
 
-.ds-field--pill {
-  border: 1px solid var(--line);
-  border-radius: var(--ds-radius-pill);
+/* Reserve the editing height so toggling in and out of the key field — which
+   adds the "Enter to confirm" hint line — never shifts the rows below. */
+.vk-key-control {
+  min-height: 60px;
 }
 
-.ds-field--pill:focus-within {
-  border-color: var(--line-strong);
+.vk-key-display {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--ds-text-body);
+  gap: 10px;
+  height: 36px;
+  max-width: 340px;
+  padding: 0 4px;
+  transition: border-color var(--ds-motion-base) var(--ds-ease-standard);
 }
 
-.vk-api-actions {
+.vk-key-display:hover {
+  border-bottom-color: var(--line-strong);
+}
+
+.vk-key-display:focus-visible {
+  border-bottom-color: var(--ink);
+  outline: 0;
+}
+
+.vk-key-display svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.vk-key-display--empty {
+  color: var(--muted);
+}
+
+.vk-key-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vk-key-field {
+  max-width: 340px;
+}
+
+.vk-key-field svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.vk-key-hint {
+  align-items: center;
+  color: var(--muted);
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 14px;
   margin-top: 8px;
+}
+
+.vk-kbd {
+  background: var(--paper-grey);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+}
+
+.vk-key-revoke {
+  background: transparent;
+  border: 0;
+  color: var(--danger);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+}
+
+.vk-key-revoke:hover {
+  text-decoration: underline;
 }
 
 .vk-health {
@@ -560,10 +672,6 @@ button.vk-permission:hover {
 
 .vk-health--warn .vk-health__badge {
   color: var(--warning);
-}
-
-.vk-health--ok .vk-health__badge {
-  color: var(--system);
 }
 
 .vk-health__list {
@@ -605,4 +713,17 @@ button.vk-permission:hover {
   text-align: right;
   white-space: nowrap;
   width: 1%;
+}
+
+/* The per-row Copy button stays hidden until its row is hovered or focused,
+   so the column does not read as a stack of buttons at rest. */
+.vk-history-copy__btn {
+  opacity: 0;
+  transition: opacity var(--ds-motion-base) var(--ds-ease-standard);
+}
+
+.vk-history-table tbody tr:hover .vk-history-copy__btn,
+.vk-history-copy__btn:focus-visible,
+.vk-history-copy__btn.is-visible {
+  opacity: 1;
 }

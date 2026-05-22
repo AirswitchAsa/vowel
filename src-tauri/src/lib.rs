@@ -21,7 +21,6 @@ use app_shell::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_window_event(|window, event| {
             // Vowel lives in the menu bar; closing the window hides it instead
             // of tearing down the webview so the tray can reopen it later.
@@ -102,12 +101,24 @@ pub fn run() {
                     app_shell::dismiss_overlay_result(&handle);
                 });
             }
+            // The overlay's recording controls: Submit runs the active
+            // recording through the pipeline, Cancel discards it.
+            {
+                let handle = app.handle().clone();
+                app.listen("overlay-submit", move |_| {
+                    app_shell::submit_overlay_recording(&handle);
+                });
+            }
+            {
+                let handle = app.handle().clone();
+                app.listen("overlay-cancel", move |_| {
+                    app_shell::cancel_overlay_recording(&handle);
+                });
+            }
 
-            let handle = app.handle().clone();
-            let _ = hotkey::register_all(&handle);
-            // Native capture for modifier-only hotkeys like `fn`, which the
-            // global-shortcut plugin cannot register.
-            hotkey::modifier_capture::spawn(handle);
+            // Every hotkey — modifier-only combos like `fn` and keyed combos
+            // alike — is detected by this native keyboard event tap.
+            hotkey::event_tap::spawn(app.handle().clone());
 
             Ok(())
         })
@@ -121,6 +132,7 @@ pub fn run() {
             commands::open_permission_settings,
             commands::list_audio_input_devices,
             commands::register_shortcuts_command,
+            commands::validate_api_key,
             commands::set_api_key,
             commands::get_api_key_status,
             commands::delete_api_key,

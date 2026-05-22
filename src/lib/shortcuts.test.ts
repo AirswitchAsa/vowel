@@ -13,7 +13,7 @@ function modifierEvent(overrides: Partial<ModifierEvent>): ModifierEvent {
     altKey: false,
     ctrlKey: false,
     shiftKey: false,
-    key: "a",
+    code: "KeyA",
     ...overrides,
   };
 }
@@ -70,11 +70,11 @@ describe("readableShortcutKey", () => {
 
 describe("shortcutFromEvent", () => {
   it("returns the bare key when no modifiers are held", () => {
-    expect(shortcutFromEvent(modifierEvent({ key: "a" }))).toBe("A");
+    expect(shortcutFromEvent(modifierEvent({ code: "KeyA" }))).toBe("A");
   });
 
   it("prefixes a single modifier", () => {
-    expect(shortcutFromEvent(modifierEvent({ metaKey: true, key: "a" }))).toBe("Command+A");
+    expect(shortcutFromEvent(modifierEvent({ metaKey: true, code: "KeyA" }))).toBe("Command+A");
   });
 
   it("orders modifiers Command, Option, Control, Shift", () => {
@@ -85,19 +85,25 @@ describe("shortcutFromEvent", () => {
           altKey: true,
           ctrlKey: true,
           shiftKey: true,
-          key: " ",
+          code: "Space",
         }),
       ),
     ).toBe("Command+Option+Control+Shift+Space");
   });
 
   it("yields a modifier-only label when the key itself is a modifier", () => {
-    expect(shortcutFromEvent(modifierEvent({ shiftKey: true, key: "Shift" }))).toBe("Shift");
-    expect(shortcutFromEvent(modifierEvent({ metaKey: true, key: "Meta" }))).toBe("Command");
+    expect(shortcutFromEvent(modifierEvent({ shiftKey: true, code: "ShiftLeft" }))).toBe("Shift");
+    expect(shortcutFromEvent(modifierEvent({ metaKey: true, code: "MetaLeft" }))).toBe("Command");
   });
 
-  it("translates a named key through readableShortcutKey", () => {
-    expect(shortcutFromEvent(modifierEvent({ key: "ArrowUp" }))).toBe("Up");
+  it("derives the key from the physical code, not the Option-modified character", () => {
+    // Holding Option on macOS rewrites `key` (Option+D -> "∂"); `code` stays
+    // "KeyD", so the captured label remains parseable.
+    expect(shortcutFromEvent(modifierEvent({ altKey: true, code: "KeyD" }))).toBe("Option+D");
+  });
+
+  it("maps a named key from its code", () => {
+    expect(shortcutFromEvent(modifierEvent({ code: "ArrowUp" }))).toBe("Up");
   });
 });
 

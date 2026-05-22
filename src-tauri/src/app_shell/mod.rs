@@ -81,8 +81,10 @@ pub fn set_pipeline_status(app: &tauri::AppHandle, status: PipelineStatus) {
     update_overlay_visibility(app, status);
 }
 
-/// Overlay window size, in logical pixels, while showing the status pill.
-const OVERLAY_PILL_SIZE: (u32, u32) = (200, 56);
+/// Overlay window size, in logical pixels, for the status pill. The window is a
+/// transparent canvas — the pill inside sizes to its own content — so one size
+/// that fits the widest state (recording, with Submit/Cancel) serves them all.
+const OVERLAY_PILL_SIZE: (u32, u32) = (340, 96);
 /// Overlay window size, in logical pixels, while presenting an unpasted result.
 const OVERLAY_CARD_SIZE: (u32, u32) = (380, 220);
 
@@ -101,7 +103,8 @@ fn update_overlay_visibility(app: &tauri::AppHandle, status: PipelineStatus) {
             let _ = overlay.hide();
         }
     } else {
-        // A new request supersedes any lingering result card.
+        // A new request supersedes any lingering result card; clearing it also
+        // restores the pill-sized window.
         if overlay_result_open(app) {
             clear_overlay_result(app);
         }
@@ -129,7 +132,8 @@ fn position_overlay(app: &tauri::AppHandle, width: u32, height: u32) {
         let m_size = monitor.size();
         let ov_w = (width as f64 * scale) as i32;
         let ov_h = (height as f64 * scale) as i32;
-        let margin = (64.0 * scale) as i32;
+        // A small margin so the overlay hugs the bottom edge of the display.
+        let margin = (16.0 * scale) as i32;
         let x = m_pos.x + (m_size.width as i32 - ov_w) / 2;
         let y = m_pos.y + m_size.height as i32 - ov_h - margin;
         let _ = overlay.set_position(tauri::PhysicalPosition::new(x, y));
@@ -195,6 +199,27 @@ pub fn dismiss_overlay_result(app: &tauri::AppHandle) {
         if let Some(overlay) = app.get_webview_window("overlay") {
             let _ = overlay.hide();
         }
+    }
+}
+
+/// The mode that owns the in-flight recording, if any.
+fn active_recording_mode(app: &tauri::AppHandle) -> Option<AppMode> {
+    app.try_state::<AppState>()
+        .and_then(|state| state.active_mode.lock().ok().and_then(|m| *m))
+}
+
+/// Submit the active recording, in response to the overlay Submit button.
+pub fn submit_overlay_recording(app: &tauri::AppHandle) {
+    if let Some(mode) = active_recording_mode(app) {
+        crate::pipeline::submit_active_recording(app, mode);
+    }
+}
+
+/// Cancel and discard the active recording, in response to the overlay Cancel
+/// button.
+pub fn cancel_overlay_recording(app: &tauri::AppHandle) {
+    if let Some(mode) = active_recording_mode(app) {
+        crate::pipeline::cancel_active_recording(app, mode);
     }
 }
 
