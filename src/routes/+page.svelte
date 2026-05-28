@@ -170,9 +170,24 @@
       return;
     }
     if (runningInTauri && permissions.microphone !== "granted") {
-      await openPermissionSettings("microphone");
-      error = "Microphone permission is required before recording.";
-      return;
+      // Denied is terminal until the user changes it in System Settings.
+      // Otherwise trigger the native prompt directly instead of bouncing the
+      // user to a settings pane where Vowel may not even be listed yet.
+      if (permissions.microphone === "denied") {
+        await openPermissionSettings("microphone");
+        error = "Microphone access is denied. Enable it in System Settings, then try again.";
+        return;
+      }
+      try {
+        permissions = await invoke<PermissionSnapshot>("request_microphone_access");
+      } catch (cause) {
+        error = readableError(cause);
+        return;
+      }
+      if (permissions.microphone !== "granted") {
+        error = "Allow microphone access when prompted, then press record again.";
+        return;
+      }
     }
     try {
       if (runningInTauri) {
@@ -220,8 +235,23 @@
     error = "";
     try {
       permissions = await invoke<PermissionSnapshot>("check_permissions");
+      // Re-applying shortcuts re-arms the fn-key event tap, which may have
+      // failed to start before Input Monitoring was granted.
+      registeredModes = await invoke<string[]>("register_shortcuts_command");
     } catch (cause) {
       error = readableError(cause);
+    }
+  }
+
+  // Silent re-check used when the window regains focus: refresh permissions and
+  // re-arm shortcuts without disturbing any visible error message.
+  async function silentRefreshPermissions() {
+    if (!runningInTauri) return;
+    try {
+      permissions = await invoke<PermissionSnapshot>("check_permissions");
+      registeredModes = await invoke<string[]>("register_shortcuts_command");
+    } catch {
+      // Leave the last-known state in place on a transient failure.
     }
   }
 
@@ -373,7 +403,9 @@
   $effect(() => {
     if (loading || !runningInTauri) return;
 
-    const snapshot = structuredClone(settings);
+    // `$state.snapshot` produces a plain, serializable copy; `structuredClone`
+    // throws DataCloneError on the reactive proxy under the Tauri runtime.
+    const snapshot = $state.snapshot(settings);
     const timeout = window.setTimeout(() => {
       void persistSettings(snapshot);
     }, 120);
@@ -436,6 +468,20 @@
   });
 
   let tauriUnlistens: (() => void)[] = [];
+
+  $effect(() => {
+    if (!runningInTauri || typeof window === "undefined") return;
+
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void silentRefreshPermissions();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  });
 
   $effect(() => {
     if (!runningInTauri) return;
@@ -915,16 +961,18 @@
 
               <div class="vk-row">
                 <div class="vk-row__label">Web grounding</div>
-                <div class="vk-row__control ds-toggle-row">
-                  <span class="ds-body">{settings.command.webGrounding ? "On" : "Off"}</span>
-                  <button
-                    class="ds-toggle"
-                    role="switch"
-                    aria-label="Web grounding"
-                    aria-checked={settings.command.webGrounding}
-                    type="button"
-                    onclick={() => (settings.command.webGrounding = !settings.command.webGrounding)}
-                  ></button>
+                <div class="vk-row__control">
+                  <div class="ds-toggle-row">
+                    <span class="ds-body">{settings.command.webGrounding ? "On" : "Off"}</span>
+                    <button
+                      class="ds-toggle"
+                      role="switch"
+                      aria-label="Web grounding"
+                      aria-checked={settings.command.webGrounding}
+                      type="button"
+                      onclick={() => (settings.command.webGrounding = !settings.command.webGrounding)}
+                    ></button>
+                  </div>
                   <div class="vk-row__hint">Lets Command search the web (OpenAI web search).</div>
                 </div>
               </div>
