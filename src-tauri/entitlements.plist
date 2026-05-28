@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened runtime: required to record audio. Accessibility and Input
+	     Monitoring are TCC permissions granted at runtime, not entitlements,
+	     so they are not listed here. The app is intentionally not sandboxed
+	     (it uses the Accessibility API, a CGEventTap, and the login Keychain). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>
