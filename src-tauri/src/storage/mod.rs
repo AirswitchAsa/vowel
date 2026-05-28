@@ -37,6 +37,16 @@ pub enum SecretStoreError {
     NotFound,
 }
 
+/// Keychain service prefix. Namespacing the service under Vowel's bundle id
+/// keeps its secrets from colliding with a generic `openai` entry another tool
+/// on the same machine might own.
+pub const KEYCHAIN_NAMESPACE: &str = "app.vowel.desktop";
+
+/// The Keychain service name for a provider, e.g. `app.vowel.desktop.openai`.
+pub fn keychain_service(provider_id: &str) -> String {
+    format!("{KEYCHAIN_NAMESPACE}.{provider_id}")
+}
+
 pub struct MacOsKeychainStore;
 
 impl MacOsKeychainStore {
@@ -44,7 +54,7 @@ impl MacOsKeychainStore {
         provider_id: &str,
         account: &str,
     ) -> Result<keyring::Entry, SecretStoreError> {
-        let entry = keyring::Entry::new(provider_id, account)
+        let entry = keyring::Entry::new(&keychain_service(provider_id), account)
             .map_err(|e| SecretStoreError::Keychain(e.to_string()))?;
         Ok(entry)
     }

@@ -3,7 +3,7 @@ pub mod tray;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -46,6 +46,10 @@ pub struct AppState {
     /// Incremented on every recording start; lets the max-duration watchdog
     /// tell its own recording apart from a later one.
     pub recording_generation: AtomicU64,
+    /// Whether the modifier-only hotkey event tap thread is currently live.
+    /// Guards `hotkey::modifier_capture::ensure_running` so the tap can be
+    /// re-armed after Input Monitoring is granted without spawning duplicates.
+    pub modifier_tap_running: AtomicBool,
 }
 
 impl AppState {
@@ -64,6 +68,7 @@ impl AppState {
             secret_store: MacOsKeychainStore,
             hotkey_machines: Mutex::new(HashMap::new()),
             recording_generation: AtomicU64::new(0),
+            modifier_tap_running: AtomicBool::new(false),
         })
     }
 }
@@ -249,11 +254,48 @@ pub fn emit_pipeline_error(app: &tauri::AppHandle, msg: impl Into<String>) {
     });
 }
 
-/// Debug-only diagnostic logging.
+/// Destination for the local diagnostic log, set once at startup. `None` until
+/// `init_logging` runs, in which case logging is stderr-only (debug builds).
+static LOG_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Roughly cap the log at this size before rotating, so diagnostics never grow
+/// without bound.
+const LOG_MAX_BYTES: u64 = 1_000_000;
+
+/// Point local logging at `path` (created on first write). Local-only; Vowel
+/// keeps no telemetry, but a release build needs *some* on-disk trail to debug
+/// permission, paste, or provider failures in the field.
+pub fn init_logging(path: PathBuf) {
+    let _ = LOG_PATH.set(path);
+}
+
+/// Diagnostic logging: always to the local log file when configured, and to
+/// stderr in debug builds.
 pub fn tracing_or_print(msg: &str) {
     #[cfg(debug_assertions)]
     {
         eprintln!("{}", msg);
     }
-    let _ = msg;
+
+    if let Some(path) = LOG_PATH.get() {
+        write_log_line(path, msg);
+    }
+}
+
+fn write_log_line(path: &std::path::Path, msg: &str) {
+    use std::io::Write;
+
+    // Single-writer rotation: once the file passes the cap, move it aside to
+    // `*.1` (replacing any previous rotation) and start a fresh log.
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > LOG_MAX_BYTES {
+        let _ = std::fs::rename(path, path.with_extension("log.1"));
+    }
+
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{} {}", chrono::Utc::now().to_rfc3339(), msg);
+    }
 }

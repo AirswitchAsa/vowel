@@ -11,9 +11,9 @@
 //!   cargo run -- transform | command
 //!
 //! If `OPENAI_API_KEY` is unset, the harness falls back to the same macOS
-//! Keychain entry the Vowel app stores its key in (service "openai",
-//! account "api-key"). Transcription audio is generated once via TTS into
-//! `eval/fixtures/audio/` and reused on later runs.
+//! Keychain entry the Vowel app stores its key in (service
+//! "app.vowel.desktop.openai", account "api-key"). Transcription audio is
+//! generated once via TTS into `eval/fixtures/audio/` and reused on later runs.
 
 mod openai;
 mod prompts;
@@ -147,7 +147,9 @@ fn resolve_api_key() -> Result<String, String> {
             return Ok(key);
         }
     }
-    match keyring::Entry::new("openai", "api-key") {
+    // Mirrors src-tauri storage::keychain_service: the app namespaces its
+    // Keychain service under its bundle id.
+    match keyring::Entry::new("app.vowel.desktop.openai", "api-key") {
         Ok(entry) => match entry.get_password() {
             Ok(key) if !key.trim().is_empty() => Ok(key),
             _ => Err("No API key. Set OPENAI_API_KEY or configure a key in the Vowel app.".into()),

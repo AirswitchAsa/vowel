@@ -241,19 +241,42 @@ pub fn focus_accepts_text() -> bool {
             return false;
         }
 
+        // Two independent acceptance signals, so a non-whitelisted but genuinely
+        // editable element (common in browsers and Electron apps) is not missed:
+        //   1. the element's Accessibility role names a known text control, or
+        //   2. its AXValue attribute is settable — the API's own "this can take
+        //      text" signal, which web content areas expose even without a
+        //      classic text-field role.
         let role_attr = CFString::from_static_string("AXRole");
         let mut role_ref: CFTypeRef = std::ptr::null();
         let role_err =
             AXUIElementCopyAttributeValue(focused, role_attr.as_concrete_TypeRef(), &mut role_ref);
+        let role_ok = if role_err == 0 && !role_ref.is_null() {
+            let role = CFString::wrap_under_create_rule(role_ref as CFStringRef).to_string();
+            role_accepts_text(&role)
+        } else {
+            false
+        };
+
+        let accepts = role_ok || value_is_settable(focused);
         CFRelease(focused);
-
-        if role_err != 0 || role_ref.is_null() {
-            return false;
-        }
-
-        let role = CFString::wrap_under_create_rule(role_ref as CFStringRef).to_string();
-        role_accepts_text(&role)
+        accepts
     }
+}
+
+/// Whether the element's `AXValue` attribute can be written, i.e. it is an
+/// editable target that can receive inserted text. Used as a fallback when the
+/// role alone does not identify a text control.
+#[cfg(target_os = "macos")]
+unsafe fn value_is_settable(element: core_foundation::base::CFTypeRef) -> bool {
+    use core_foundation::base::TCFType;
+    use core_foundation::string::CFString;
+
+    let value_attr = CFString::from_static_string("AXValue");
+    let mut settable: u8 = 0;
+    let err =
+        AXUIElementIsAttributeSettable(element, value_attr.as_concrete_TypeRef(), &mut settable);
+    err == 0 && settable != 0
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -267,7 +290,12 @@ pub fn focus_accepts_text() -> bool {
 fn role_accepts_text(role: &str) -> bool {
     matches!(
         role,
-        "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" | "AXSecureTextField"
+        "AXTextField"
+            | "AXTextArea"
+            | "AXTextView"
+            | "AXComboBox"
+            | "AXSearchField"
+            | "AXSecureTextField"
     )
 }
 
@@ -279,6 +307,11 @@ extern "C" {
         element: core_foundation::base::CFTypeRef,
         attribute: core_foundation::string::CFStringRef,
         value: *mut core_foundation::base::CFTypeRef,
+    ) -> i32;
+    fn AXUIElementIsAttributeSettable(
+        element: core_foundation::base::CFTypeRef,
+        attribute: core_foundation::string::CFStringRef,
+        settable: *mut u8,
     ) -> i32;
 }
 
@@ -327,6 +360,7 @@ mod tests {
         for role in [
             "AXTextField",
             "AXTextArea",
+            "AXTextView",
             "AXComboBox",
             "AXSearchField",
             "AXSecureTextField",

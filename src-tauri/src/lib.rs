@@ -40,7 +40,13 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| format!("Failed to get app data dir: {}", e))?;
 
-            let state = AppState::load(app_data_dir).map_err(|e| format!("{}", e))?;
+            // Local-only diagnostics. Prefer the platform log dir; fall back to
+            // the data dir so logging is always available.
+            let log_dir = app.path().app_log_dir().unwrap_or_else(|_| app_data_dir.clone());
+            let _ = std::fs::create_dir_all(&log_dir);
+            app_shell::init_logging(log_dir.join("vowel.log"));
+
+            let state = AppState::load(app_data_dir).map_err(|e| e.to_string())?;
             let settings = state.settings.lock().unwrap().clone();
 
             app.manage(state);
@@ -64,7 +70,7 @@ pub fn run() {
                     "quit" => {
                         app.exit(0);
                     }
-                    id if id == "microphone:auto" => {
+                    "microphone:auto" => {
                         let _ = tray::set_microphone_device(app, None);
                     }
                     id if id.starts_with("microphone:device:") => {
@@ -104,10 +110,10 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
+            // register_all also arms the native event tap that captures
+            // modifier-only hotkeys like `fn`, which the global-shortcut plugin
+            // cannot register.
             let _ = hotkey::register_all(&handle);
-            // Native capture for modifier-only hotkeys like `fn`, which the
-            // global-shortcut plugin cannot register.
-            hotkey::modifier_capture::spawn(handle);
 
             Ok(())
         })
@@ -118,6 +124,7 @@ pub fn run() {
             commands::finish_and_process,
             commands::cancel_test_dictation,
             commands::check_permissions,
+            commands::request_microphone_access,
             commands::open_permission_settings,
             commands::list_audio_input_devices,
             commands::register_shortcuts_command,

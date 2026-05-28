@@ -239,14 +239,23 @@ pub fn register_all(app: &tauri::AppHandle) -> Result<Vec<String>, String> {
     let _ = sh.unregister_all();
 
     let mut registered = Vec::new();
+    let mut needs_event_tap = false;
     for (label, mode, name) in shortcuts {
         if modifier_capture::parse_modifier_combo(label).is_some() {
-            // Modifier-only hotkey: served by the always-on event tap, which
-            // reads settings live and needs no per-label registration.
+            // Modifier-only hotkey: served by the event tap, which reads settings
+            // live and needs no per-label registration.
+            needs_event_tap = true;
             registered.push(name.to_string());
         } else if register_hotkey(app, label, mode) {
             registered.push(name.to_string());
         }
+    }
+
+    // Arm (or re-arm) the native event tap whenever a modifier-only hotkey is
+    // bound. Idempotent, and retried here so granting Input Monitoring and then
+    // re-applying settings brings the tap up without an app restart.
+    if needs_event_tap {
+        modifier_capture::ensure_running(app);
     }
 
     Ok(registered)

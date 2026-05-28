@@ -234,13 +234,55 @@ pub fn input_devices() -> Result<Vec<AudioInputDevice>, String> {
         }
     }
 
-    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    devices.sort_by_key(|d| d.name.to_lowercase());
     Ok(devices)
 }
 
 pub fn default_input_device_name() -> Option<String> {
     let host = cpal::default_host();
     host.default_input_device()?.name().ok()
+}
+
+/// Briefly open and tear down an input stream to trigger the macOS microphone
+/// permission prompt when access has not yet been requested.
+///
+/// Building and starting a Core Audio input stream is what actually surfaces the
+/// system TCC prompt, so this reuses the real capture path rather than dead-ending
+/// the user into System Settings. It writes no file and keeps the stream alive
+/// only long enough for the OS to register the request.
+pub fn probe_input_permission() -> Result<(), String> {
+    let host = cpal::default_host();
+    let device = host
+        .default_input_device()
+        .ok_or_else(|| "No audio input device found".to_string())?;
+    let config = device
+        .default_input_config()
+        .map_err(|e| format!("Failed to get input config: {}", e))?;
+
+    let err_fn = |_err| {};
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => device.build_input_stream(
+            &config.into(),
+            move |_: &[f32], _: &cpal::InputCallbackInfo| {},
+            err_fn,
+            None,
+        ),
+        cpal::SampleFormat::I16 => device.build_input_stream(
+            &config.into(),
+            move |_: &[i16], _: &cpal::InputCallbackInfo| {},
+            err_fn,
+            None,
+        ),
+        other => return Err(format!("Unsupported sample format: {:?}", other)),
+    }
+    .map_err(|e| format!("Failed to build audio stream: {}", e))?;
+
+    stream
+        .play()
+        .map_err(|e| format!("Failed to start audio stream: {}", e))?;
+    std::thread::sleep(Duration::from_millis(120));
+    drop(stream);
+    Ok(())
 }
 
 #[cfg(test)]

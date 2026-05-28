@@ -115,15 +115,44 @@ fn current_targets(app: &tauri::AppHandle) -> Vec<(AppMode, u8)> {
     .collect()
 }
 
-/// Start the modifier-key event tap on a background thread. macOS only;
-/// a no-op elsewhere.
-pub fn spawn(app: tauri::AppHandle) {
+/// Ensure the modifier-key event tap is running, starting it if it is not.
+///
+/// Idempotent and safe to call repeatedly: a single `modifier_tap_running` flag
+/// in `AppState` guarantees at most one tap thread at a time. The tap needs
+/// Input Monitoring permission, so the first attempt fails when permission has
+/// not been granted yet; the flag resets on failure, so calling this again after
+/// the user grants access (e.g. from "Verify permissions" or any settings change)
+/// re-arms the tap with no app restart. macOS only; a no-op elsewhere.
+pub fn ensure_running(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
-    std::thread::spawn(move || {
-        if let Err(e) = macos::run_tap(app) {
-            crate::app_shell::tracing_or_print(&format!("Modifier hotkey capture unavailable: {e}"));
+    {
+        use std::sync::atomic::Ordering;
+        use tauri::Manager;
+
+        let state = app.state::<crate::app_shell::AppState>();
+        if state
+            .modifier_tap_running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return; // A tap thread is already live.
         }
-    });
+
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = macos::run_tap(app.clone()) {
+                crate::app_shell::tracing_or_print(&format!(
+                    "Modifier hotkey capture unavailable: {e}"
+                ));
+            }
+            // The run loop returned (failed to arm, or stopped): clear the flag
+            // so a later call can retry.
+            let state = app.state::<crate::app_shell::AppState>();
+            state
+                .modifier_tap_running
+                .store(false, Ordering::SeqCst);
+        });
+    }
     #[cfg(not(target_os = "macos"))]
     let _ = app;
 }

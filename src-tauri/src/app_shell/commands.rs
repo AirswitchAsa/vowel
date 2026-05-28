@@ -27,7 +27,7 @@ fn openai_secret_ref() -> SecretRef {
 #[tauri::command]
 pub fn get_bootstrap_state(state: tauri::State<'_, AppState>) -> Result<BootstrapState, String> {
     let settings = state.settings.lock().map_err(|_| "settings lock")?.clone();
-    let status = state.status.lock().map_err(|_| "status lock")?.clone();
+    let status = *state.status.lock().map_err(|_| "status lock")?;
 
     let api_key_configured = state
         .secret_store
@@ -46,6 +46,16 @@ pub fn get_bootstrap_state(state: tauri::State<'_, AppState>) -> Result<Bootstra
 
 #[tauri::command]
 pub fn check_permissions() -> Result<platform_macos::PermissionSnapshot, String> {
+    Ok(platform_macos::PermissionSnapshot::check())
+}
+
+/// Trigger the native macOS microphone permission prompt, then return the
+/// refreshed snapshot. Opening a Core Audio input stream is what surfaces the
+/// system prompt, so this only helps the first time; once a decision is made the
+/// user must change it in System Settings.
+#[tauri::command]
+pub fn request_microphone_access() -> Result<platform_macos::PermissionSnapshot, String> {
+    let _ = audio::probe_input_permission();
     Ok(platform_macos::PermissionSnapshot::check())
 }
 

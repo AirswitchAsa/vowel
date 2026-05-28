@@ -342,7 +342,6 @@ pub fn run_pipeline(
             set_pipeline_status(&app, PipelineStatus::Pasting);
             match output::insert_output(&OutputRequest {
                 text: final_text.clone(),
-                replace_selection: mode == AppMode::Command && selected_text_context.is_some(),
             }) {
                 Ok(output_result) => (output_result.pasted, output_result.clipboard_restored),
                 Err(e) => {

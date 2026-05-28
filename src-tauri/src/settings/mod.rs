@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
@@ -116,11 +116,11 @@ impl Default for AppSettings {
     }
 }
 
-fn settings_path(app_data_dir: &PathBuf) -> PathBuf {
+fn settings_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("settings.json")
 }
 
-pub fn load_settings(app_data_dir: &PathBuf) -> Result<AppSettings, String> {
+pub fn load_settings(app_data_dir: &Path) -> Result<AppSettings, String> {
     let path = settings_path(app_data_dir);
     if !path.exists() {
         let defaults = AppSettings::default();
@@ -133,12 +133,12 @@ pub fn load_settings(app_data_dir: &PathBuf) -> Result<AppSettings, String> {
     serde_json::from_str(&contents).map_err(|e| format!("Failed to parse settings: {}", e))
 }
 
-pub fn persist_settings(app_data_dir: &PathBuf, settings: &AppSettings) -> Result<(), String> {
+pub fn persist_settings(app_data_dir: &Path, settings: &AppSettings) -> Result<(), String> {
     let path = settings_path(app_data_dir);
     save_settings_to_path(&path, settings)
 }
 
-fn save_settings_to_path(path: &PathBuf, settings: &AppSettings) -> Result<(), String> {
+fn save_settings_to_path(path: &Path, settings: &AppSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create settings directory: {}", e))?;

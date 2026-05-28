@@ -12,7 +12,6 @@ const ACCESSIBILITY_ERROR: &str =
 #[serde(rename_all = "camelCase")]
 pub struct OutputRequest {
     pub text: String,
-    pub replace_selection: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,10 +91,14 @@ pub fn insert_output(request: &OutputRequest) -> Result<OutputResult, String> {
 
     let snapshot = snapshot_clipboard();
     write_clipboard_text(&request.text)?;
-    thread::sleep(Duration::from_millis(60));
+    // Let the pasteboard write settle before synthesizing the paste keystroke.
+    thread::sleep(Duration::from_millis(90));
 
     simulate_command_keystroke('v')?;
-    thread::sleep(Duration::from_millis(120));
+    // Apps read the pasteboard lazily on paste; restore only after the target
+    // has had time to pull the data, or the previous clipboard would clobber
+    // the value before it is read.
+    thread::sleep(Duration::from_millis(220));
     let clipboard_restored = restore_clipboard(snapshot);
 
     Ok(OutputResult {

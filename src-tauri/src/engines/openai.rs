@@ -21,6 +21,42 @@ fn map_request_error(e: reqwest::Error) -> String {
     }
 }
 
+/// Map a non-success OpenAI HTTP response to an actionable, user-facing message.
+///
+/// Surfaces the provider's own `error.message` where useful but never the whole
+/// raw body, and translates the common statuses into concrete next steps.
+fn map_api_error(status: reqwest::StatusCode, body: &str) -> String {
+    let detail = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| {
+            v["error"]["message"]
+                .as_str()
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty());
+    let code = status.as_u16();
+    match code {
+        401 => "OpenAI rejected your API key (401). Check the key in Model settings.".to_string(),
+        403 => {
+            "Your OpenAI account is not allowed to use this model or feature (403).".to_string()
+        }
+        404 => match detail {
+            Some(d) => format!("OpenAI: {d} (404). Pick a different model in Model settings."),
+            None => "The requested model was not found (404). Pick a different model in Model settings."
+                .to_string(),
+        },
+        429 => {
+            "OpenAI rate limit or quota reached (429). Wait a moment, or check your plan and billing."
+                .to_string()
+        }
+        500..=599 => format!("OpenAI had a server error ({code}). Try again in a moment."),
+        _ => match detail {
+            Some(d) => format!("OpenAI error ({code}): {d}"),
+            None => format!("OpenAI returned an unexpected error ({code})."),
+        },
+    }
+}
+
 /// OpenAI-backed transcription engine. Credentials are resolved at construction.
 pub struct OpenAiTranscriptionEngine {
     api_key: String,
@@ -62,7 +98,7 @@ impl TranscriptionEngine for OpenAiTranscriptionEngine {
             .map_err(|e| format!("Failed to read response: {}", e))?;
 
         if !status.is_success() {
-            return Err(format!("OpenAI API error ({}): {}", status.as_u16(), body));
+            return Err(map_api_error(status, &body));
         }
 
         let json: serde_json::Value =
@@ -154,11 +190,7 @@ impl LanguageEngine for OpenAiLanguageEngine {
             .map_err(|e| format!("Failed to read response: {}", e))?;
 
         if !status.is_success() {
-            return Err(format!(
-                "OpenAI API error ({}): {}",
-                status.as_u16(),
-                body_text
-            ));
+            return Err(map_api_error(status, &body_text));
         }
 
         let json: serde_json::Value = serde_json::from_str(&body_text)
@@ -166,5 +198,53 @@ impl LanguageEngine for OpenAiLanguageEngine {
 
         extract_output_text(&json)
             .ok_or_else(|| format!("Unexpected response format: {}", body_text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::StatusCode;
+
+    #[test]
+    fn maps_401_to_key_message() {
+        let msg = map_api_error(StatusCode::UNAUTHORIZED, "{}");
+        assert!(msg.contains("API key"));
+        assert!(msg.contains("401"));
+    }
+
+    #[test]
+    fn maps_429_to_rate_limit_message() {
+        let msg = map_api_error(StatusCode::TOO_MANY_REQUESTS, "");
+        assert!(msg.contains("rate limit") || msg.contains("quota"));
+    }
+
+    #[test]
+    fn surfaces_provider_detail_for_404_without_raw_body() {
+        let body = r#"{"error":{"message":"The model `gpt-x` does not exist","code":"model_not_found"}}"#;
+        let msg = map_api_error(StatusCode::NOT_FOUND, body);
+        assert!(msg.contains("does not exist"));
+        assert!(msg.contains("Model settings"));
+        // The raw JSON envelope is not leaked verbatim.
+        assert!(!msg.contains("\"error\""));
+    }
+
+    #[test]
+    fn extract_output_text_prefers_convenience_field() {
+        let json = serde_json::json!({ "output_text": "hello" });
+        assert_eq!(extract_output_text(&json).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn extract_output_text_walks_output_array() {
+        let json = serde_json::json!({
+            "output": [
+                { "type": "web_search_call" },
+                { "type": "message", "content": [
+                    { "type": "output_text", "text": "final answer" }
+                ]}
+            ]
+        });
+        assert_eq!(extract_output_text(&json).as_deref(), Some("final answer"));
     }
 }
