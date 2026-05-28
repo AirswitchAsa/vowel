@@ -18,7 +18,7 @@ select {
 }
 
 .vk-app {
-  background: linear-gradient(to right, var(--paper-grey) 0 236px, var(--paper) 236px 100%);
+  background: var(--paper);
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   height: 100vh;
@@ -27,6 +27,7 @@ select {
 
 .vk-sidebar {
   background: var(--paper-grey);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -404,9 +405,9 @@ button.vk-permission:hover {
 .vk-status {
   align-items: center;
   background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: var(--ds-radius-pill);
   bottom: 16px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink), transparent 90%);
   display: inline-flex;
   gap: 8px;
   left: 24px;
@@ -494,6 +495,7 @@ button.vk-permission:hover {
 
   .vk-sidebar {
     border-bottom: 1px solid var(--line);
+    border-right: 0;
   }
 
   .vk-nav {
